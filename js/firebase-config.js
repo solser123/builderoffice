@@ -20,6 +20,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
     initializeFirestore,
+    runTransaction,
     persistentLocalCache,
     persistentMultipleTabManager,
     collection,
@@ -105,6 +106,7 @@ if (isPlaceholder) {
         updateProfile: (user, profile) => updateProfile(user, profile),
         getCurrentUser: () => auth.currentUser,
 
+        transaction: fn => runTransaction(db, fn),
         // Firestore helpers
         collection: (path) => collection(db, path),
         // 두 가지 호출 형태를 모두 지원한다:

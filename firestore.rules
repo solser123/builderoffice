@@ -100,6 +100,23 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // 전사 경리 계획은 현장 데이터의 포괄 권한과 분리한다.
+    match /financeCompanies/{companyId}/plans/{digest} {
+      function validPlan() {
+        let d = request.resource.data;
+        return digest.matches('^[a-f0-9]{64}$')
+          && d.keys().hasOnly(['revision','editor','updatedAt','payload'])
+          && d.editor == request.auth.uid && d.updatedAt == request.time
+          && d.revision is int && d.payload is string
+          && d.payload.size() > 0 && d.payload.size() <= 750000;
+      }
+      allow get: if isAdmin(companyId);
+      allow create: if isAdmin(companyId) && validPlan() && request.resource.data.revision == 1;
+      allow update: if isAdmin(companyId) && validPlan()
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+
     // ===== 회사 =====
     match /companies/{companyId} {
       allow read: if isMember(companyId);

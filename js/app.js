@@ -23,6 +23,7 @@ var App = {
         estimates: { title: '견적 관리', icon: '📄', module: function () { return Estimates; } },
         contracts: { title: '계약 관리', icon: '📑', module: function () { return Contracts; } },
         billings: { title: '기성 관리', icon: '💵', module: function () { return Billings; } },
+        cash: { title: '중앙 경리', icon: '📊', module: function () { return CashDemo; }, adminOnly: true },
         team: { title: '팀 관리', icon: '🎟️', module: function () { return Team; }, adminOnly: true }
     },
 
@@ -135,6 +136,7 @@ var App = {
     },
 
     renderLogin: function () {
+        if (typeof Ledger !== "undefined") Ledger.clear();
         document.getElementById('loginPage').style.display = 'block';
         document.getElementById('appContainer').style.display = 'none';
         document.getElementById('loginPage').innerHTML = Login.render();
