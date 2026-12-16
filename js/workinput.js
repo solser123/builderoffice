@@ -147,7 +147,7 @@ var WorkInput = {
             '</div>' +
             '<div class="form-group"><label>금일 공정률 <span class="wi-hint">(선택)</span></label>' +
             '<input type="number" class="form-control" id="wiProgress" min="0" max="100" placeholder="누적 %"></div>' +
-            '<div class="form-group"><label>현장 사진</label>' + WorkInput._renderPhotoArea() + '</div>' +
+            '<div class="form-group"><label>현장 첨부</label>' + WorkInput._renderPhotoArea() + '</div>' +
             '</div>' +
 
             /* ───────── ④ 마감 (퇴근) ───────── */
@@ -378,23 +378,23 @@ var WorkInput = {
         if (typeof Sync === 'undefined' || Sync.MODE !== 'cloud') {
             return '<div class="wi-photo-area">' +
                 '<div class="wi-photo-placeholder" ' +
-                'onclick="App.showToast(\'로그인 후 사진을 첨부할 수 있습니다.\', \'info\')">' +
-                '<span>📷</span><p>사진 첨부 (로그인 필요)</p></div></div>';
+                'onclick="App.showToast(\'로그인 후 파일을 첨부할 수 있습니다.\', \'info\')">' +
+                '<span>📎</span><p>사진 및 엑셀 첨부 (로그인 필요)</p></div></div>';
         }
         return Photos.render({ id: this.PHOTO_ID, folder: 'workinput' }) +
             '<p style="font-size:12px;color:var(--text-muted);margin-top:8px;">' +
             '📌 사진은 자동으로 압축되어 올라갑니다. 작업 전·중·후 사진을 남기면 기성청구 증빙이 됩니다.</p>';
     },
 
-    // 사진 업로드가 끝나지 않았으면 저장을 막는다 (중간에 저장하면 사진이 누락된다)
+    // 파일 업로드가 끝나지 않았으면 저장을 막는다 (중간에 저장하면 사진이 누락된다)
     _photosReady: function () {
         if (typeof Photos === 'undefined') return true;
         if (Photos.isBusy(this.PHOTO_ID)) {
-            App.showToast('사진 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
+            App.showToast('파일 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
             return false;
         }
         if (Photos.hasFailed(this.PHOTO_ID)) {
-            if (!confirm('업로드에 실패한 사진이 있습니다.\n그 사진을 빼고 저장할까요?')) return false;
+            if (!confirm('업로드에 실패한 파일이 있습니다.\n그 파일을 빼고 저장할까요?')) return false;
         }
         return true;
     },
@@ -490,7 +490,7 @@ var WorkInput = {
 
         if (typeof Photos !== 'undefined') Photos.reset(this.PHOTO_ID);
         App.showToast('일일입력이 제출되었습니다.'
-            + (data.photos && data.photos.length ? ' (사진 ' + data.photos.length + '장 첨부)' : ''), 'success');
+            + (data.photos && data.photos.length ? ' (첨부 ' + data.photos.length + '개)' : ''), 'success');
         this.activeTab = 'list';
         App.refreshPage();
     },
@@ -562,7 +562,7 @@ var WorkInput = {
                 (w.material ? '<p style="font-size:13px;"><span style="color:var(--text-muted);">자재</span> ' + esc(w.material) + '</p>' : '') +
                 (w.progress ? '<p style="font-size:13px;"><span style="color:var(--text-muted);">공정률</span> ' + w.progress + '%</p>' : '')) +
             (w.photos && w.photos.length
-                ? sec('📷 현장 사진 (' + w.photos.length + '장)',
+                ? sec('📎 현장 첨부 (' + w.photos.length + '개)',
                       '<div style="margin-top:8px;">' + Photos.renderGallery(w.photos) + '</div>')
                 : '') +
             sec('🌆 마감',

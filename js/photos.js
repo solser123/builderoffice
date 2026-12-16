@@ -1,5 +1,5 @@
 /* =======================================
-   BuilderOffice - 사진 업로드 위젯
+   BuilderOffice - 사진 및 엑셀 첨부 위젯
 
    현장에서 찍은 사진을 일보·문서에 붙인다.
    여러 화면에서 재사용할 수 있도록 위젯 형태로 만든다.
@@ -28,24 +28,75 @@ var Photos = {
     render: function (o) {
         o = o || {};
         var id = o.id || ('ph' + (++this._seq));
+        if (this._widgets[id] && this._widgets[id].company !== DB._companyId) delete this._widgets[id];
         if (!this._widgets[id]) {
-            this._widgets[id] = { files: [], folder: o.folder || 'photos' };
+            this._widgets[id] = { files: [], company: DB._companyId, folder: o.folder || 'photos' };
         }
 
         return '<div class="photo-widget" id="pw_' + id + '">' +
             '<input type="file" id="pwInput_' + id + '" accept="image/*" multiple ' +
             'style="display:none;" onchange="Photos.onPick(\'' + id + '\', this)">' +
-            '<div class="photo-actions">' +
+            '<input type="file" id="pwExcel_' + id + '" accept=".xls,.xlsx" multiple hidden onchange="Photos.onPick(\'' + id + '\', this)">' +
+            '<div class="photo-actions" style="flex-wrap:wrap">' +
+            '<button type="button" class="btn btn-secondary" onclick="Photos.pick(\'' + id + '\',true)">엑셀 추가</button>' +
             '<button type="button" class="btn btn-secondary photo-add-btn" ' +
             'onclick="Photos.pick(\'' + id + '\')">📷 사진 추가</button>' +
-            '<span class="photo-count" id="pwCount_' + id + '">0장</span>' +
+            '<span class="photo-count" id="pwCount_' + id + '">0개</span>' +
             '</div>' +
+            '<small>엑셀 XLS, XLSX는 20MB 미만입니다. 첨부는 회사 구성원에게 공개됩니다.</small>' +
             '<div class="photo-grid" id="pwGrid_' + id + '"></div>' +
             '</div>';
     },
 
-    pick: function (id) {
-        var el = document.getElementById('pwInput_' + id);
+    excelType: function (name) {
+        if (/\.xlsx$/i.test(name)) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        if (/\.xls$/i.test(name)) return 'application/vnd.ms-excel';
+        return '';
+    },
+
+    uploadExcel: async function (item, file, folder) {
+        var company = DB._companyId;
+        var type = this.excelType(file.name);
+        if (!company || !type || !file.size || file.size >= 20 * 1024 * 1024)
+            throw new Error('20MB 미만의 엑셀 파일을 선택하세요.');
+        var bytes = new Uint8Array(await file.arrayBuffer());
+        if (/\.xlsx$/i.test(file.name)) {
+            var text = new TextDecoder().decode(bytes);
+            if (bytes[0] !== 80 || bytes[1] !== 75 || !text.includes('xl/workbook.xml') ||
+                !text.includes('[Content_Types].xml') || /xl\/vbaProject\.bin/i.test(text))
+                throw new Error('일반 XLSX 파일만 지원합니다.');
+        } else if (![208,207,17,224,161,177,26,225].every((v,i)=>bytes[i]===v)) {
+            throw new Error('XLS 형식을 확인하세요.');
+        }
+        if (company !== DB._companyId) throw new Error('회사 변경');
+        var ext = file.name.toLowerCase().endsWith('.xlsx') ? '.xlsx' : '.xls';
+        var path = 'spreadsheets/' + company + '/' + folder + '/' + crypto.randomUUID() + ext;
+        await FB.uploadBytes(FB.storageRef(path), bytes, {
+            contentType: type,
+            contentDisposition: "attachment; filename=workbook" + ext + "; filename*=UTF-8''" +
+                encodeURIComponent(file.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))
+        });
+        item.path = path;
+        item.size = file.size;
+    },
+
+    downloadExcel: async function (button) {
+        var path = button.dataset.path;
+        if (!DB._companyId || !path.startsWith('spreadsheets/' + DB._companyId + '/') ||
+            !/^spreadsheets\/[^/]+\/[a-z]+\/[a-f0-9-]+\.xlsx?$/.test(path)) return App.showToast('첨부 경로를 확인하세요.', 'error');
+        button.disabled = true;
+        try {
+            var url = await FB.getDownloadURL(FB.storageRef(path));
+            if (!button.isConnected || !path.startsWith('spreadsheets/' + DB._companyId + '/')) return;
+            var link = document.createElement('a');
+            link.href = url; link.download = button.textContent; link.rel = 'noreferrer';
+            link.click();
+        } catch(e) { App.showToast('파일 접근 권한 또는 연결을 확인하세요.', 'error'); }
+        finally { button.disabled = false; }
+    },
+
+    pick: function (id, excel) {
+        var el = document.getElementById((excel ? 'pwExcel_' : 'pwInput_') + id);
         if (el) el.click();
     },
 
@@ -59,23 +110,25 @@ var Photos = {
 
         var room = this.MAX_FILES - w.files.length;
         if (room <= 0) {
-            App.showToast('사진은 최대 ' + this.MAX_FILES + '장까지 첨부할 수 있습니다.', 'error');
+            App.showToast('첨부는 최대 ' + this.MAX_FILES + '개까지 첨부할 수 있습니다.', 'error');
             return;
         }
         if (files.length > room) {
-            App.showToast(room + '장만 추가됩니다. (최대 ' + this.MAX_FILES + '장)', 'info');
+            App.showToast(room + '개만 추가됩니다. (최대 ' + this.MAX_FILES + '개)', 'info');
             files = files.slice(0, room);
         }
 
         for (var i = 0; i < files.length; i++) {
             var f = files[i];
-            if (!/^image\//.test(f.type)) {
-                App.showToast('이미지 파일만 첨부할 수 있습니다: ' + f.name, 'error');
+            var excel = !!this.excelType(f.name);
+            if (!excel && !/^image\//.test(f.type)) {
+                App.showToast('사진 또는 XLS, XLSX 파일을 선택하세요.', 'error');
                 continue;
             }
             var item = {
                 key: 'f' + (++this._seq),
                 name: f.name,
+                excel: excel,
                 originalSize: f.size,
                 status: 'pending',   // pending | uploading | done | error
                 progress: 0,
@@ -97,6 +150,12 @@ var Photos = {
             item.status = 'uploading';
             this._renderGrid(id);
 
+            if (item.excel) {
+                await this.uploadExcel(item, file, w.folder);
+                item.status = 'done';
+                this._renderGrid(id);
+                return;
+            }
             var compressed = await this.compress(file);
             item.size = compressed.blob.size;
             item.thumb = compressed.thumbUrl;
@@ -180,11 +239,11 @@ var Photos = {
                 overlay = '<div class="photo-overlay"><div class="photo-spinner"></div></div>';
             } else if (f.status === 'error') {
                 overlay = '<div class="photo-overlay photo-overlay-error" title="' +
-                    Store.escapeHtml(f.error) + '">⚠️<button type="button" class="photo-retry" ' +
+                    Store.escapeHtml(f.error).replaceAll('"','&quot;') + '">⚠️<button type="button" class="photo-retry" ' +
                     'onclick="Photos.retry(\'' + id + '\',\'' + f.key + '\')">다시</button></div>';
             }
 
-            var bg = f.thumb
+            var bg = f.excel ? '<div style="padding:19px 6px 3px;color:#075948;background:#e4f6ef;font-size:12px;overflow-wrap:anywhere;height:100%;overflow:auto">' + Store.escapeHtml(f.name) + '</div>' : f.thumb
                 ? '<img src="' + f.thumb + '" alt="현장 사진">'
                 : '<div class="photo-empty">📷</div>';
 
@@ -198,7 +257,7 @@ var Photos = {
         grid.innerHTML = html;
         if (cnt) {
             var pending = w.files.length - done;
-            cnt.textContent = w.files.length + '장' + (pending > 0 ? ' (' + pending + '장 처리 중)' : '');
+            cnt.textContent = w.files.length + '개' + (pending > 0 ? ' (' + pending + '개 미완료)' : '');
         }
     },
 
@@ -210,17 +269,17 @@ var Photos = {
     },
 
     retry: function (id, key) {
-        App.showToast('사진을 다시 선택해주세요.', 'info');
+        App.showToast('파일을 다시 선택해주세요.', 'info');
         this.remove(id, key);
     },
 
     /** 업로드가 끝난 사진 목록 (저장할 때 사용) */
     getUploaded: function (id) {
         var w = this._widgets[id];
-        if (!w) return [];
+        if (!w || w.company !== DB._companyId) return [];
         return w.files.filter(function (f) { return f.status === 'done'; })
             .map(function (f) {
-                return { url: f.url, path: f.path, name: f.name, size: f.size };
+                return { kind: f.excel ? 'excel' : 'photo', url: f.url, path: f.path, name: f.name, size: f.size };
             });
     },
 
@@ -248,6 +307,12 @@ var Photos = {
         var html = '<div class="photo-grid photo-grid-view">';
         for (var i = 0; i < photos.length; i++) {
             var p = photos[i];
+            if (p.kind === 'excel') {
+                html += '<button type="button" style="grid-column:1/-1;text-align:left;white-space:normal;overflow-wrap:anywhere" class="btn btn-secondary" data-path="' +
+                    Store.escapeHtml(p.path).replaceAll('"','&quot;') + '" onclick="Photos.downloadExcel(this)">엑셀 다운로드　' +
+                    Store.escapeHtml(p.name) + ' (' + Math.ceil(p.size / 1024) + ' KB)</button>';
+                continue;
+            }
             html += '<div class="photo-item" onclick="Photos.showFull(\'' +
                 encodeURIComponent(p.url) + '\')">' +
                 '<img src="' + Store.escapeHtml(p.url) + '" alt="현장 사진" loading="lazy">' +

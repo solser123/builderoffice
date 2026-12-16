@@ -111,7 +111,7 @@ var Safety = {
             '<div class="wi-section"><div class="wi-section-title">📝 특이사항 · 시정조치</div>' +
             '<div class="form-group"><label>특이사항/시정사항</label>' +
             '<textarea class="form-control" id="safetyNote" rows="3" placeholder="미비점, 시정 필요 사항, 조치 내용 등"></textarea></div>' +
-            '<div class="form-group"><label>증빙 사진</label>' +
+            '<div class="form-group"><label>증빙 첨부</label>' +
             Safety._renderPhotoArea() + '</div></div>' +
             '<div class="wi-submit-area">' +
             '<button class="btn btn-primary" onclick="Safety.submitCheck()" style="flex:1;">📤 점검 완료 제출</button>' +
@@ -146,8 +146,8 @@ var Safety = {
     _renderPhotoArea: function () {
         if (typeof Sync === 'undefined' || Sync.MODE !== 'cloud') {
             return '<div class="wi-photo-area"><div class="wi-photo-placeholder" ' +
-                'onclick="App.showToast(\'로그인 후 사진을 첨부할 수 있습니다.\', \'info\')">' +
-                '<span>📷</span><p>사진 첨부 (로그인 필요)</p></div></div>';
+                'onclick="App.showToast(\'로그인 후 파일을 첨부할 수 있습니다.\', \'info\')">' +
+                '<span>📎</span><p>사진 및 엑셀 첨부 (로그인 필요)</p></div></div>';
         }
         return Photos.render({ id: this.PHOTO_ID, folder: 'safety' }) +
             '<p style="font-size:12px;color:var(--text-muted);margin-top:8px;">' +
@@ -156,7 +156,7 @@ var Safety = {
 
     submitCheck: function () {
         if (typeof Photos !== 'undefined' && Photos.isBusy(this.PHOTO_ID)) {
-            App.showToast('사진 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
+            App.showToast('파일 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
             return;
         }
         var date = document.getElementById('safetyDate').value;
@@ -177,6 +177,10 @@ var Safety = {
         }
 
         var status = allChecked ? '완료' : '시정필요';
+        if (typeof Photos !== 'undefined' && Photos.hasFailed(this.PHOTO_ID)) {
+            App.showToast('실패한 첨부를 삭제하거나 다시 등록하세요.', 'error');
+            return;
+        }
         var photos = (typeof Photos !== 'undefined') ? Photos.getUploaded(this.PHOTO_ID) : [];
         Store.addSafetyCheck({ date: date, siteName: siteName, type: type, checklist: checklist, inspector: inspector, status: status, note: note, photos: photos });
         if (typeof Photos !== 'undefined') Photos.reset(this.PHOTO_ID);
@@ -261,7 +265,7 @@ var Safety = {
             (c.note ? '<div style="border-top:1px solid var(--border-color);padding-top:12px;margin-top:12px;"><strong>특이사항</strong><p style="margin-top:4px;color:var(--text-secondary);">' + esc(c.note) + '</p></div>' : '') +
             (c.photos && c.photos.length
                 ? '<div style="border-top:1px solid var(--border-color);padding-top:12px;margin-top:12px;">' +
-                  '<strong>📷 증빙 사진 (' + c.photos.length + '장)</strong>' +
+                  '<strong>📎 증빙 첨부 (' + c.photos.length + '개)</strong>' +
                   '<div style="margin-top:8px;">' + Photos.renderGallery(c.photos) + '</div></div>'
                 : '') +
             '</div>' +

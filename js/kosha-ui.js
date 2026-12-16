@@ -161,7 +161,7 @@
         if (typeof Sync === 'undefined' || Sync.MODE !== 'cloud') {
             return '<div class="wi-photo-area"><div class="wi-photo-placeholder" ' +
                 'onclick="App.showToast(\'로그인 후 첨부할 수 있습니다.\', \'info\')">' +
-                '<span>📷</span><p>사진 첨부 (로그인 필요)</p></div></div>';
+                '<span>📎</span><p>사진 및 엑셀 첨부 (로그인 필요)</p></div></div>';
         }
         return Photos.render({ id: Safety.KOSHA_PHOTO_ID, folder: 'kosha' });
     };
@@ -182,7 +182,8 @@
                 'border-bottom:1px solid var(--border-color);font-size:13px;">' +
                 '<span>' + esc(recs[h].date) + (recs[h].siteName ? ' · ' + esc(recs[h].siteName) : '') + '</span>' +
                 '<span style="color:var(--text-muted);">' + esc(recs[h].writer || '') +
-                (recs[h].photos && recs[h].photos.length ? ' 📷' + recs[h].photos.length : '') + '</span></div>';
+                (recs[h].photos && recs[h].photos.length ? ' 📎' + recs[h].photos.length : '') + '</span></div>';
+            if (recs[h].photos) hist += Photos.renderGallery(recs[h].photos);
         }
 
         App.showModal(
@@ -203,7 +204,7 @@
             esc((App.currentUser && App.currentUser.name) || '') + '"></div>' +
             '<div class="form-group"><label>내용 · 특이사항</label>' +
             '<textarea class="form-control" id="kfNote" rows="3" placeholder="점검 결과, 조치 내용 등"></textarea></div>' +
-            '<div class="form-group"><label>서류 사진</label>' + Safety._renderKoshaPhoto() + '</div>' +
+            '<div class="form-group"><label>서류 첨부</label>' + Safety._renderKoshaPhoto() + '</div>' +
             (hist ? '<div style="margin-top:14px;"><strong style="font-size:13px;">최근 작성 이력</strong>' +
                 '<div style="margin-top:6px;">' + hist + '</div></div>' : '') +
             '</div>' +
@@ -220,7 +221,11 @@
         function v(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
 
         if (typeof Photos !== 'undefined' && Photos.isBusy(Safety.KOSHA_PHOTO_ID)) {
-            App.showToast('사진 업로드가 끝날 때까지 기다려주세요.', 'info');
+            App.showToast('파일 업로드가 끝날 때까지 기다려주세요.', 'info');
+            return;
+        }
+        if (typeof Photos !== 'undefined' && Photos.hasFailed(Safety.KOSHA_PHOTO_ID)) {
+            App.showToast('실패한 첨부를 삭제하거나 다시 등록하세요.', 'error');
             return;
         }
         var photos = (typeof Photos !== 'undefined') ? Photos.getUploaded(Safety.KOSHA_PHOTO_ID) : [];

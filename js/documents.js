@@ -51,8 +51,8 @@ var Documents = {
             '<div class="stat-cards">' +
             '<div class="stat-card"><div class="stat-icon blue">📂</div><div class="stat-info">' +
             '<div class="stat-label">등록 문서</div><div class="stat-value">' + docs.length + '건</div></div></div>' +
-            '<div class="stat-card"><div class="stat-icon green">📷</div><div class="stat-info">' +
-            '<div class="stat-label">사진 첨부</div><div class="stat-value">' + withPhoto + '건</div></div></div>' +
+            '<div class="stat-card"><div class="stat-icon green">📎</div><div class="stat-info">' +
+            '<div class="stat-label">사진 및 엑셀 첨부</div><div class="stat-value">' + withPhoto + '건</div></div></div>' +
             '<div class="stat-card"><div class="stat-icon purple">🏗️</div><div class="stat-info">' +
             '<div class="stat-label">관리 현장</div><div class="stat-value">' + Store.getSites().length + '개</div></div></div>' +
             '</div>';
@@ -164,7 +164,7 @@ var Documents = {
                 '<td style="color:var(--text-primary);font-weight:500;">' + esc(d.name) + '</td>' +
                 '<td>' + esc(d.siteName || '-') + '</td>' +
                 '<td>' + esc(d.uploader || '-') + '</td>' +
-                '<td>' + (d.photos && d.photos.length ? '📷 ' + d.photos.length : '-') + '</td>' +
+                '<td>' + (d.photos && d.photos.length ? '📎 ' + d.photos.length : '-') + '</td>' +
                 '<td><div class="action-btns">' +
                 '<button class="action-btn edit" onclick="Documents.showDetail(\'' + d.id + '\')" title="상세">👁️</button>' +
                 '<button class="action-btn delete" onclick="Documents.confirmDelete(\'' + d.id + '\')" title="삭제">🗑️</button>' +
@@ -181,7 +181,7 @@ var Documents = {
             '<span style="color:var(--text-muted);font-size:13px;">' + docs.length + '건</span></div>' +
             '<button class="btn btn-primary" onclick="Documents.showAddModal()">➕ 문서 등록</button></div>' +
             '<div class="table-container"><table><thead><tr>' +
-            '<th>등록일</th><th>단계</th><th>문서 종류</th><th>문서명</th><th>현장</th><th>등록자</th><th>사진</th><th>작업</th>' +
+            '<th>등록일</th><th>단계</th><th>문서 종류</th><th>문서명</th><th>현장</th><th>등록자</th><th>첨부</th><th>작업</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table></div>';
     },
 
@@ -191,7 +191,7 @@ var Documents = {
         if (typeof Sync === 'undefined' || Sync.MODE !== 'cloud') {
             return '<div class="wi-photo-area"><div class="wi-photo-placeholder" ' +
                 'onclick="App.showToast(\'로그인 후 첨부할 수 있습니다.\', \'info\')">' +
-                '<span>📎</span><p>사진 첨부 (로그인 필요)</p></div></div>';
+                '<span>📎</span><p>사진 및 엑셀 첨부 (로그인 필요)</p></div></div>';
         }
         return Photos.render({ id: this.PHOTO_ID, folder: 'documents' });
     },
@@ -230,7 +230,7 @@ var Documents = {
             '<div class="form-group"><label>거래처</label>' +
             '<input type="text" class="form-control" id="docVendor" placeholder="예: (주)한국철강"></div>' +
             '</div>' +
-            '<div class="form-group"><label>사진 첨부</label>' + this._renderPhotoArea() + '</div>' +
+            '<div class="form-group"><label>사진 및 엑셀 첨부</label>' + this._renderPhotoArea() + '</div>' +
             '<div class="form-group"><label>비고</label>' +
             '<input type="text" class="form-control" id="docNote" placeholder="메모"></div>' +
             '</div>' +
@@ -273,10 +273,14 @@ var Documents = {
         if (!name) { App.showToast('문서명을 입력해주세요.', 'error'); return; }
 
         if (typeof Photos !== 'undefined' && Photos.isBusy(this.PHOTO_ID)) {
-            App.showToast('사진 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
+            App.showToast('파일 업로드가 끝날 때까지 잠시만 기다려주세요.', 'info');
             return;
         }
 
+        if (typeof Photos !== 'undefined' && Photos.hasFailed(this.PHOTO_ID)) {
+            App.showToast('실패한 첨부를 삭제하거나 다시 등록하세요.', 'error');
+            return;
+        }
         var photos = (typeof Photos !== 'undefined') ? Photos.getUploaded(this.PHOTO_ID) : [];
         var bytes = photos.reduce(function (s, p) { return s + (p.size || 0); }, 0);
 
@@ -297,7 +301,7 @@ var Documents = {
         if (typeof Photos !== 'undefined') Photos.reset(this.PHOTO_ID);
         App.closeModal();
         App.refreshPage();
-        App.showToast('문서가 등록되었습니다.' + (photos.length ? ' (사진 ' + photos.length + '장)' : ''), 'success');
+        App.showToast('문서가 등록되었습니다.' + (photos.length ? ' (첨부 ' + photos.length + '개)' : ''), 'success');
     },
 
     showDetail: function (id) {
@@ -326,7 +330,7 @@ var Documents = {
             row('비고', esc(d.note || '-')) +
             '</div>' +
             (d.photos && d.photos.length
-                ? '<div style="margin-top:14px;"><strong>📷 첨부 사진 (' + d.photos.length + '장)</strong>' +
+                ? '<div style="margin-top:14px;"><strong>📎 첨부 파일 (' + d.photos.length + '개)</strong>' +
                   '<div style="margin-top:8px;">' + Photos.renderGallery(d.photos) + '</div></div>'
                 : '') +
             '</div>' +
@@ -343,6 +347,20 @@ var Documents = {
 
     // ===== 모바일 =====
 
+    mobileFiles: function () {
+        var esc = Store.escapeHtml;
+        var records = Store.getDocuments().filter(function (d) {
+            return d.photos && d.photos.length && (!d.siteName || d.siteName === Documents.siteFilter);
+        });
+        if (!records.length) return '';
+        return '<h3 style="margin:16px 0 8px">첨부 문서함</h3>' + records.map(function(d) {
+            return '<button class="mob-card" style="width:100%;text-align:left" data-id="' +
+                esc(String(d.id)).replaceAll('"','&quot;') + '" onclick="Documents.showDetail(this.dataset.id)">' +
+                esc(d.name) + ' (' + d.photos.length + '개)<br><small>' + esc(d.siteName || '본사') +
+                ' / ' + esc(d.uploadDate) + '</small></button>';
+        }).join('');
+    },
+
     renderMobile: function () {
         var esc = Store.escapeHtml;
         var sites = Store.getSites();
@@ -355,7 +373,7 @@ var Documents = {
         }
 
         if (!sites.length) {
-            return MobileUI.pageHeader('📂 문서 관리', '', '') +
+            return MobileUI.pageHeader('📂 문서 관리', '등록', 'Documents.showAddModal()') + this.mobileFiles() +
                 MobileUI.emptyCard('🏗️', '현장을 먼저 등록해주세요', '현장 등록', "App.navigate('sites')");
         }
 
@@ -384,6 +402,6 @@ var Documents = {
             '<select class="form-control" style="margin-bottom:12px;" onchange="Documents.setSite(this.value)">' +
             siteOpts + '</select>' +
             '<div style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">빠진 필수 서류</div>' +
-            '<div class="mob-card-list">' + missing + '</div>';
+            '<div class="mob-card-list">' + missing + '</div>' + this.mobileFiles();
     }
 };

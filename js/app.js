@@ -136,6 +136,7 @@ var App = {
     },
 
     renderLogin: function () {
+        if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
         document.getElementById('loginPage').style.display = 'block';
         document.getElementById('appContainer').style.display = 'none';
