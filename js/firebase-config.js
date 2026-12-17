@@ -81,7 +81,7 @@ if (isPlaceholder) {
     // 현장은 통신이 끊기는 일이 잦으므로 IndexedDB 캐시를 반드시 켠다.
     let db;
     try {
-        db = initializeFirestore(firebaseApp, {
+        db = initializeFirestore(firebaseApp, location.search.includes("register=") ? {} : {
             localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
         });
     } catch (e) {

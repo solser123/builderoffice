@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const ctx={Store:{JOB_TYPES:['철근공','미장공']}};
+vm.runInNewContext(fs.readFileSync(__dirname+'/../js/registration.js','utf8'),ctx);
+const r=ctx.Registration;
+const parsed=r.parse('성 명 : 홍 길 동\n전화 010-0000-0000\n직종 철 근 공\n주소 가상시 가상로 10\n주민번호 000000-0000000');
+assert.equal(parsed.Name,'홍길동');
+assert.equal(parsed.Phone,'01000000000');
+assert.equal(parsed.JobType,'철근공');
+assert.equal(parsed.Address,'가상시 가상로 10');
+assert.equal(r.parse('전화 070-0000-0000').Phone,'');
+assert.throws(()=>r.parse('성명 홍길동\n성명 김가상'));
+assert.equal(r.parse('주소 가상시 <태그>').Address,'');
+console.log('직원 인적사항 추출과 혼합 방지 검사 통과');

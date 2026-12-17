@@ -8,19 +8,20 @@
   <title>BuilderOffice | 건설현장 통합관리</title>
   <!-- ?v= 는 캐시 무효화용. 배포로 파일을 고칠 때마다 숫자를 올린다.
        (파일명에 해시가 없어 이 값이 없으면 브라우저가 옛 파일을 계속 쓴다) -->
-  <link rel="stylesheet" href="css/styles.css?v=22">
-  <link rel="stylesheet" href="css/portal.css?v=22">
-  <link rel="stylesheet" href="css/mobile.css?v=22">
+  <link rel="stylesheet" href="css/styles.css?v=24">
+  <link rel="stylesheet" href="css/portal.css?v=24">
+  <link rel="stylesheet" href="css/mobile.css?v=24">
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏗️</text></svg>">
   <link rel="stylesheet" as="style" crossorigin
     href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.8/dist/web/static/pretendard.css" />
 
   <!-- Firebase SDK (CDN 모듈 방식 - type="module" 필요) -->
-  <script type="module" src="js/firebase-config.js?v=22"></script>
+  <script type="module" src="js/firebase-config.js?v=24"></script>
 
   <!-- Capacitor (Android/iOS 빌드 시 자동 주입됨) -->
   <!-- <script src="capacitor.js"></script> -->
+  <link rel="stylesheet" href="css/workspace.css?v=24">
 </head>
 
 <body class="vibrant-mode">
@@ -42,22 +43,7 @@
           <span class="logo-icon">🏗️</span>
           <span class="logo-text">BuilderOffice</span>
         </a>
-        <nav class="gnb-menu">
-          <a href="#dashboard" class="nav-item" data-page="dashboard">대시보드</a>
-          <a href="#sites" class="nav-item" data-page="sites">현장 관리</a>
-          <a href="#estimates" class="nav-item" data-page="estimates">견적</a>
-          <a href="#contracts" class="nav-item" data-page="contracts">계약</a>
-          <a href="#billings" class="nav-item" data-page="billings">기성</a>
-          <a href="#workinput" class="nav-item" data-page="workinput">일일 입력</a>
-          <a href="#costs" class="nav-item" data-page="costs">비용 관리</a>
-          <a href="#personnel" class="nav-item" data-page="personnel">인원 관리</a>
-          <a href="#materials" class="nav-item" data-page="materials">자재 관리</a>
-          <a href="#safety" class="nav-item" data-page="safety">안전 관리</a>
-          <a href="#documents" class="nav-item" data-page="documents">문서 관리</a>
-          <a href="#approvals" class="nav-item" data-page="approvals">승인함</a>
-          <a href="#cash" class="nav-item admin-only" data-page="cash" style="display:none;">중앙 경리</a>
-          <a href="#team" class="nav-item admin-only" data-page="team" style="display:none;">팀 관리</a>
-        </nav>
+        <nav class="gnb-menu" aria-label="업무 메뉴"></nav>
       </div>
       <div class="gnb-right">
         <div class="header-search">
@@ -97,6 +83,7 @@
         <a href="#materials" class="mobile-more-item" onclick="App.closeMobileMore()">📦 자재 관리</a>
         <a href="#documents" class="mobile-more-item" onclick="App.closeMobileMore()">📂 문서 관리</a>
         <a href="#cash" class="mobile-more-item admin-only" onclick="App.closeMobileMore()" style="display:none;">📊 중앙 경리</a>
+        <a href="#tax" class="mobile-more-item admin-only" onclick="App.closeMobileMore()" style="display:none;">세금과 보험료</a>
         <a href="#team" class="mobile-more-item admin-only" onclick="App.closeMobileMore()" style="display:none;">🎟️ 팀 관리</a>
         <a href="#" class="mobile-more-item" onclick="Login.logout(); App.closeMobileMore();">🚪 로그아웃</a>
       </div>
@@ -127,31 +114,36 @@
   </div>
 
   <!-- Scripts (로딩 순서 중요: sync → store → db → photos → kosha-forms → modules → app) -->
-  <script src="js/sync.js?v=22"></script>
-  <script src="js/store.js?v=22"></script>
-  <script src="js/db.js?v=22"></script>
-  <script src="js/photos.js?v=22"></script>
-  <script src="js/kosha-forms.js?v=22"></script>
-  <script src="js/mobile.js?v=22"></script>
-  <script src="js/login.js?v=22"></script>
-  <script src="js/onboarding.js?v=22"></script>
-  <script src="js/dashboard.js?v=22"></script>
-  <script src="js/sites.js?v=22"></script>
-  <script src="js/workinput.js?v=22"></script>
-  <script src="js/costs.js?v=22"></script>
-  <script src="js/orders.js?v=22"></script>
-  <script src="js/personnel.js?v=22"></script>
-  <script src="js/materials.js?v=22"></script>
-  <script src="js/safety.js?v=22"></script>
-  <script src="js/kosha-ui.js?v=22"></script>
-  <script src="js/documents.js?v=22"></script>
-  <script src="js/approvals.js?v=22"></script>
-  <script src="js/finance-cloud.js?v=22"></script>
-  <script src="js/funds.js?v=22"></script>
-  <script src="js/ledger.js?v=22"></script>
-  <script src="js/cash-demo.js?v=22"></script>
-  <script src="js/team.js?v=22"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/sync.js?v=24"></script>
+  <script src="js/store.js?v=24"></script>
+  <script src="js/db.js?v=24"></script>
+  <script src="js/photos.js?v=24"></script>
+  <script src="js/kosha-forms.js?v=24"></script>
+  <script src="js/mobile.js?v=24"></script>
+  <script src="js/login.js?v=24"></script>
+  <script src="js/onboarding.js?v=24"></script>
+  <script src="js/dashboard.js?v=24"></script>
+  <script src="js/sites.js?v=24"></script>
+  <script src="js/workinput.js?v=24"></script>
+  <script src="js/costs.js?v=24"></script>
+  <script src="js/orders.js?v=24"></script>
+  <script src="js/personnel.js?v=24"></script>
+  <script src="js/materials.js?v=24"></script>
+  <script src="js/safety.js?v=24"></script>
+  <script src="js/kosha-ui.js?v=24"></script>
+  <script src="js/documents.js?v=24"></script>
+  <script src="js/approvals.js?v=24"></script>
+  <script src="js/finance-cloud.js?v=24"></script>
+  <script src="js/funds.js?v=24"></script>
+  <script src="js/ledger.js?v=24"></script>
+  <script src="js/cash-demo.js?v=24"></script>
+  <script src="js/team.js?v=24"></script>
+<script src="js/workspace.js?v=24"></script>
+<script src="js/tax.js?v=24"></script>
+<script src="js/import-lib/qrcode.js"></script>
+<script src="js/registration.js?v=24"></script>
+<script src="js/timesheet.js?v=24"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 
 </html>

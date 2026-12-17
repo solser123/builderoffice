@@ -79,7 +79,7 @@ var Personnel = {
         if (personnel.length > 0) {
             for (var i = 0; i < personnel.length; i++) {
                 var p = personnel[i];
-                var regBadge = p.regType === 'full' ? '<span class="badge badge-green">정식</span>' : '<span class="badge badge-orange">약식</span>';
+                var regBadge = String(p.id).startsWith('qr_') && p.regType !== 'full' ? '<span class="badge badge-blue">QR 등록</span>' : p.regType === 'full' ? '<span class="badge badge-green">정식</span>' : '<span class="badge badge-orange">약식</span>';
                 rows += '<tr>' +
                     '<td style="color:var(--text-primary);font-weight:500;">' + p.name + '</td>' +
                     '<td><span class="badge badge-blue">' + p.jobType + '</span></td>' +
@@ -104,7 +104,7 @@ var Personnel = {
             '<div class="toolbar">' +
             '<div class="toolbar-left"><span style="color:var(--text-muted);font-size:13px;">총 ' + personnel.length + '명 등록</span></div>' +
             '<div style="display:flex;gap:8px;">' +
-            '<button class="btn btn-secondary" onclick="Personnel.showQRRegisterPage()">📱 QR 등록</button>' +
+            (App.isAdminUser() ? '<button class="btn btn-secondary" onclick="Personnel.showQRRegisterPage()">📱 QR 등록</button>' : '') +
             '<button class="btn btn-primary" onclick="Personnel.showAddPersonModal()">➕ 직원 등록</button>' +
             '</div></div>' +
             '<div class="table-container"><table><thead><tr>' +
@@ -270,7 +270,8 @@ var Personnel = {
             '<span class="gongsu-month-label">' + y + '년 ' + m + '월</span>' +
             '<button class="btn btn-secondary btn-sm" onclick="Personnel.changeMonth(1)">▶</button>' +
             '<select class="form-control" style="width:auto;min-width:160px;" onchange="Personnel.changeSiteFilter(this.value)">' + siteOpts + '</select>' +
-            (siteId ? '<button class="btn btn-primary btn-sm" onclick="Personnel.exportSiteGongsuExcel()">📥 엑셀</button>' : '') +
+            (siteId && App.isAdminUser() ? '<button class="btn btn-primary btn-sm" onclick="TimeSheet.open()">공수 가져오기</button>' : '') +
+            (siteId ? '<button class="btn btn-primary btn-sm" onclick="Personnel.exportSiteGongsuExcel()">공수표 내보내기</button>' : '') +
             '</div>';
 
         if (!siteId) {
@@ -704,18 +705,7 @@ var Personnel = {
     //  QR 셀프 등록 페이지
     // ==========================================
     showQRRegisterPage: function () {
-        var baseUrl = window.location.origin + window.location.pathname;
-        var qrUrl = baseUrl + '?register=1';
-        var html = '<div class="modal-header"><h3>📱 QR코드 직원 셀프 등록</h3><button class="modal-close" onclick="App.closeModal()">&times;</button></div>' +
-            '<div class="modal-body" style="text-align:center;">' +
-            '<p style="margin-bottom:16px;color:var(--text-secondary);">아래 QR코드를 작업자에게 보여주세요.<br>스마트폰으로 스캔하면 개인정보 입력 페이지로 이동합니다.</p>' +
-            '<div style="background:white;display:inline-block;padding:20px;border-radius:16px;border:2px solid var(--border-color);">' +
-            '<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(qrUrl) + '" alt="QR Code" style="width:200px;height:200px;">' +
-            '</div>' +
-            '<p style="margin-top:12px;font-size:0.82rem;color:var(--text-muted);word-break:break-all;">' + qrUrl + '</p>' +
-            '</div>' +
-            '<div class="modal-footer"><button class="btn btn-secondary" onclick="App.closeModal()">닫기</button></div>';
-        App.showModal(html);
+        Registration.issue();
     },
 
     // ==========================================
@@ -733,10 +723,11 @@ var Personnel = {
 
         var html = '<div class="modal-header"><h3>👷 직원 등록</h3><button class="modal-close" onclick="App.closeModal()">&times;</button></div>' +
             '<div class="modal-body">' +
+            Registration.upload() +
             '<div style="background:rgba(6,182,212,0.08);border-radius:8px;padding:12px;margin-bottom:16px;font-size:13px;color:var(--text-secondary);">📝 직원의 기본 정보를 입력해주세요. 주민번호와 계좌정보는 급여 지급에 필요합니다.</div>' +
             '<div class="form-row">' +
             '<div class="form-group"><label>이름 *</label><input type="text" class="form-control" id="personName" placeholder="홍길동"></div>' +
-            '<div class="form-group"><label>직종 *</label><select class="form-control" id="personJobType">' + jobOptions + '</select></div></div>' +
+            '<div class="form-group"><label>직종 *</label><select class="form-control" id="personJobType" onchange="this.dataset.edited=1"><option value="">직종을 선택하세요</option>' + jobOptions + '</select></div></div>' +
             '<div class="form-row">' +
             '<div class="form-group"><label>주민등록번호</label><input type="text" class="form-control" id="personResidentId" placeholder="000000-0000000" maxlength="14"></div>' +
             '<div class="form-group"><label>핸드폰번호</label><input type="tel" class="form-control" id="personPhone" placeholder="010-0000-0000"></div></div>' +
@@ -845,6 +836,7 @@ var Personnel = {
         var f = this._collectPersonFields();
         if (!f.name) { App.showToast('이름을 입력해주세요.', 'error'); return; }
 
+        if (!f.jobType) { App.showToast('직종을 선택해주세요.', 'error'); return; }
         f.status = '활성';
         f.regType = (f.residentId && f.address && f.bank && f.accountNumber) ? 'full' : 'quick';
 

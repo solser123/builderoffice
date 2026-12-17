@@ -23,11 +23,13 @@ var App = {
         estimates: { title: '견적 관리', icon: '📄', module: function () { return Estimates; } },
         contracts: { title: '계약 관리', icon: '📑', module: function () { return Contracts; } },
         billings: { title: '기성 관리', icon: '💵', module: function () { return Billings; } },
+        tax: { title: '세금과 보험료', module: function () { return TaxPlan; }, adminOnly: true },
         cash: { title: '중앙 경리', icon: '📊', module: function () { return CashDemo; }, adminOnly: true },
         team: { title: '팀 관리', icon: '🎟️', module: function () { return Team; }, adminOnly: true }
     },
 
     init: function () {
+        if (new URLSearchParams(location.search).has("register")) return Registration.start();
         var self = this;
         window.addEventListener('hashchange', function () { self.handleRoute(); });
 
@@ -136,6 +138,7 @@ var App = {
     },
 
     renderLogin: function () {
+        TaxPlan.reset(); TimeSheet.reset();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
         document.getElementById('loginPage').style.display = 'block';
@@ -199,7 +202,7 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = page.module();
         var content = document.getElementById('pageContent');
-        content.innerHTML = mod.render();
+        content.innerHTML = Workspace.draw() + mod.render();
         window.scrollTo(0, 0);
     },
 
@@ -261,6 +264,7 @@ var App = {
     },
 
     closeModal: function () {
+        TimeSheet.reset();
         var overlay = document.getElementById('modalOverlay');
         overlay.classList.remove('active');
         document.removeEventListener('keydown', this._escHandler);

@@ -57,6 +57,43 @@ service cloud.firestore {
     // ===== 초대 코드 =====
     // 코드 자체가 비밀번호 역할을 한다. 코드를 알아야(문서 ID를 알아야) 조회 가능.
     // list는 전면 차단해야 한다 — 허용하면 전체 코드를 훑어갈 수 있다.
+    // QR 1회 등록은 초대권 소진과 공개·비공개 명부 생성을 한 번에 처리한다.
+    function redeemStaff(c, id) {
+      let path = /databases/$(database)/documents/staffInvites/$(c)/tickets/$(id);
+      return id.matches('qr_[0-9a-f]{48}') && exists(path)
+        && get(path).data.expires > request.time && !existsAfter(path);
+    }
+    match /staffInvites/{c}/tickets/{id} {
+      allow create: if isAdmin(c) && id.matches('qr_[0-9a-f]{48}')
+        && request.resource.data.keys().hasOnly(['expires'])
+        && request.resource.data.expires > request.time
+        && request.resource.data.expires <= request.time + duration.value(31, 'm')
+        && !exists(/databases/$(database)/documents/companies/$(c)/personnel/$(id))
+        && !exists(/databases/$(database)/documents/companies/$(c)/personnelPrivate/$(id));
+      allow delete: if isAdmin(c) || (
+        resource.data.expires > request.time
+        && !exists(/databases/$(database)/documents/companies/$(c)/personnel/$(id))
+        && !exists(/databases/$(database)/documents/companies/$(c)/personnelPrivate/$(id))
+        && existsAfter(/databases/$(database)/documents/companies/$(c)/personnel/$(id))
+        && existsAfter(/databases/$(database)/documents/companies/$(c)/personnelPrivate/$(id)));
+    }
+    match /companies/{c}/personnel/{id} {
+      allow create: if redeemStaff(c,id)
+        && request.resource.data.keys().hasOnly(['id','name','jobType','status','regType','createdAt'])
+        && request.resource.data.id == id && request.resource.data.status == '활성'
+        && request.resource.data.regType == 'quick'
+        && request.resource.data.createdAt.matches('[0-9T:Z.-]{24}')
+        && request.resource.data.name.matches('[가-힣a-zA-Z][가-힣a-zA-Z ·-]{0,39}')
+        && request.resource.data.jobType in ['철근공','형틀공','콘크리트공','미장공','방수공','도장공','전기공','배관공','용접공','장비기사','일반작업자','관리자'];
+    }
+    match /companies/{c}/personnelPrivate/{id} {
+      allow create: if redeemStaff(c,id)
+        && request.resource.data.keys().hasOnly(['id','qrPhone','address'])
+        && request.resource.data.id == id
+        && request.resource.data.qrPhone.matches('01[016789][0-9]{7,8}')
+        && request.resource.data.address.matches('[가-힣a-zA-Z0-9 (),.-]{0,120}');
+    }
+
     match /inviteCodes/{code} {
       allow get: if isSignedIn();
       allow list: if false;

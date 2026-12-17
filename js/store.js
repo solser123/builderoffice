@@ -198,7 +198,7 @@ const Store = {
        민감 필드를 합쳐서 돌려주고, addPerson/updatePerson이 알아서 나눠 저장한다.
        =========================================================== */
     PERSONNEL_PRIVATE_KEY: 'builderoffice_personnelPrivate',
-    PRIVATE_FIELDS: ['residentId', 'bank', 'accountNumber', 'address', 'dailyWage'],
+    PRIVATE_FIELDS: ['qrPhone', 'residentId', 'bank', 'accountNumber', 'address', 'dailyWage'],
 
     _getPersonnelRaw() {
         return this._get(this.KEYS.PERSONNEL);
@@ -284,6 +284,7 @@ const Store = {
                     if (pv[key] !== undefined) merged[key] = pv[key];
                 }
             }
+            if (pv && pv.qrPhone !== undefined) merged.phone = pv.qrPhone;
             merged._privateAvailable = !!pv;
             out.push(merged);
         }
@@ -328,6 +329,10 @@ const Store = {
         if (idx === -1) return null;
 
         var split = this._splitPerson(updates, id);
+        if (String(id).startsWith("qr_") && split.pub.phone !== undefined) {
+            if (this.canViewSensitive()) split.priv.qrPhone = split.pub.phone;
+            delete split.pub.phone;
+        }
 
         // 공개 필드에 실제 변경이 있을 때만 personnel을 다시 쓴다
         var hasPub = false;
