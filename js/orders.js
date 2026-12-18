@@ -437,6 +437,7 @@ var Billings = {
             '<div class="form-group"><label>청구일</label><input type="date" class="form-control" id="blDate" value="' + esc(b.billDate || '') + '"></div>' +
             '<div class="form-group"><label>청구액 (원)</label><input type="number" class="form-control" id="blAmount" value="' + (b.billAmount || '') + '"></div>' +
             '</div>' +
+            TradeBook.form(b,true) +
             '<div class="form-group"><label>메모</label><input type="text" class="form-control" id="blMemo" value="' + esc(b.memo || '') + '" placeholder="예: 3월분 기성"></div>' +
             '<div class="payroll-info"><p>📌 청구일을 비워두면 <strong>청구예정</strong>으로 잡힙니다. 입금은 저장 후 💰 버튼으로 등록하세요.</p></div>' +
             '</div>' +
@@ -495,6 +496,7 @@ var Billings = {
             memo: v('blMemo')
         };
 
+        if (!TradeBook.read(d,amount)) return;
         if (id) Store.updateBilling(id, d);
         else { d.paidAmount = 0; Store.addBilling(d); }
 

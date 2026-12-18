@@ -3,6 +3,7 @@ var Ledger = {
     data:null, plan:{}, month:'', filter:'open', period:'', site:'', query:'',
     clear:function(){
         if(typeof document!=='undefined') document.getElementById('ledger')?.replaceChildren();
+        if(typeof TradeBook!=="undefined"){TradeBook.ledger=null;TradeBook.confirmed=false;}
         Funds.reset();this.data=null; this.plan={}; this.site=this.period=this.query=''; this.filter='open';
     },
     read:async function(file){
@@ -81,7 +82,16 @@ var Ledger = {
             recurring.push({id:j,day:day,name:[17,18,21,22].includes(j)?row.B:desc.split('/')[0].replace(/^\d+호\d+ /,'').slice(0,24),
                 amount:Number.isSafeInteger(row.D)?row.D:null,quarter:/3달|분기/.test(desc)});
         }
-        return {list,recurring};
+        // 기존 자금계획의 JSON 서명은 바꾸지 않는다. 별도의 대조용 원본만 유지한다.
+        var result={list,recurring};
+        if(rows[2].P==='공급가액'&&rows[2].Q==='세액'){
+            Object.defineProperty(result,'taxRows',{value:list.map(function(r){
+                var raw=rows[r.id], ok=Number.isSafeInteger(raw.P)&&Number.isSafeInteger(raw.Q)&&raw.P+raw.Q===r.amount;
+                return {id:r.id,date:r.date,amount:r.amount,vatAmount:raw.Q,
+                    reason:r.reason||(!ok?'공급가액과 세액 확인':'')};
+            })});
+        }
+        return result;
     },
     load:async function(input){
         var file=input.files[0]; if(!file)return;

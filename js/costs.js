@@ -350,6 +350,7 @@ var Costs = {
             '<div class="form-group"><label>금액 (원)</label><input type="number" class="form-control" id="costAmount" value="' + (cost.amount || '') + '" placeholder="0"></div>' +
             '<div class="form-group"><label>거래처</label><input type="text" class="form-control" id="costVendor" value="' + esc(cost.vendor || '') + '" placeholder="예: (주)한국철강"></div>' +
             '</div>' +
+            TradeBook.form(cost,false) +
             '<div class="form-group"><label>지급 예정일 <span class="wi-hint">(선택)</span></label>' +
             '<input type="date" class="form-control" id="costDueDate" value="' + esc(cost.dueDate || '') + '"></div>' +
             '<div class="form-group"><label>메모</label><input type="text" class="form-control" id="costMemo" value="' + esc(cost.memo || '') + '" placeholder="상세 내용"></div>';
@@ -394,6 +395,7 @@ var Costs = {
 
     saveCost: function () {
         var d = this._collect();
+        if (!TradeBook.read(d,d.amount)) return;
         if (!d.date || !d.name || !d.amount) {
             App.showToast('날짜, 항목명, 금액을 입력해주세요.', 'error');
             return;
@@ -408,6 +410,7 @@ var Costs = {
 
     updateCost: function (id) {
         var d = this._collect();
+        if (!TradeBook.read(d,d.amount)) return;
         if (!d.date || !d.name || !d.amount) {
             App.showToast('날짜, 항목명, 금액을 입력해주세요.', 'error');
             return;
