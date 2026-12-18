@@ -95,7 +95,30 @@ var TimeSheet = {
         async function scan(image){
             if(!window.Tesseract)await self.script('tesseract.min.js');
             if(!worker)worker=await Tesseract.createWorker('kor',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.wasm.js',langPath:base.slice(0,-1),workerBlobURL:false});
-            return (await worker.recognize(image)).data.text;
+            var text=(await worker.recognize(image)).data.text;
+            // 직원 등록 사진에서만 누락된 항목을 확대 판독한다. 기존 판독값은 덮어쓰지 않는다.
+            if(plainText && image instanceof File && typeof createImageBitmap==='function'){
+                var fields=Registration.parse(text);
+                if(!fields.Name||!fields.JobType||!fields.Phone||!fields.Address){
+                    var bitmap;
+                    try{
+                        bitmap=await createImageBitmap(image);
+                        if(bitmap.width*bitmap.height<=4000000){
+                            var canvas=document.createElement('canvas');
+                            canvas.width=Math.round(bitmap.width*1.5);
+                            canvas.height=Math.round(bitmap.height*1.5);
+                            canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+                            var second=Registration.parse((await worker.recognize(canvas)).data.text);
+                            if(fields.Name&&second.Name&&fields.Name!==second.Name)return fields;
+                            if(fields.Phone&&second.Phone&&fields.Phone!==second.Phone)return fields;
+                            Object.keys(fields).forEach(k=>{if(!fields[k])fields[k]=second[k];});
+                        }
+                    }catch(e){if(e.message==='multiple')throw e;}
+                    finally{if(bitmap)bitmap.close();}
+                }
+                return fields;
+            }
+            return text;
         }
         var raw='',pdf;
         try{

@@ -48,7 +48,8 @@ var Registration = {
         input.disabled=true;msg.textContent='문서를 읽고 있습니다…';
         try{
             if(file.size>25*1024*1024||!(file.type.startsWith('image/')||/\.pdf$/i.test(file.name)))throw Error();
-            var values=this.parse(await TimeSheet.extract(file,TimeSheet.session,true)),count=0;
+            var extracted=await TimeSheet.extract(file,TimeSheet.session,true);
+            var values=typeof extracted==="string"?this.parse(extracted):extracted,count=0;
             if(!input.isConnected)return;
             fields.forEach(function(pair,i){
                 var key=pair[0],el=pair[1];
