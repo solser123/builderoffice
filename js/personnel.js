@@ -876,7 +876,15 @@ var Personnel = {
         if (confirm('이 직원과 관련 출역 기록을 모두 삭제하시겠습니까?')) {
             if(String(id).startsWith('qr_')){
                 if(!App.isAdminUser())return App.showToast('관리자만 삭제할 수 있습니다.','error');
-                try{await StaffFiles.purge(App.currentUser.companyId,id);}
+                try{
+                    var company=App.currentUser.companyId;
+                    await StaffFiles.purge(company,id);
+                    var removal=FB.writeBatch();
+                    removal.delete(FB.doc('companies/'+company+'/personnelPrivate',id));
+                    removal.delete(FB.doc('companies/'+company+'/personnel',id));
+                    await removal.commit();
+                    if(App.currentUser?.companyId!==company)return;
+                }
                 catch(e){return App.showToast('개인 자료 정리 실패 · 다시 시도하세요.','error');}
             }
             Store.deletePerson(id);

@@ -138,7 +138,7 @@ var App = {
     },
 
     renderLogin: function () {
-        TaxPlan.reset(); TimeSheet.reset();
+        OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
         document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
@@ -203,7 +203,7 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = page.module();
         var content = document.getElementById('pageContent');
-        content.innerHTML = Workspace.draw() + mod.render();
+        content.innerHTML = Workspace.draw() + (this.currentPage==='dashboard'?OwnerCash.render():'') + mod.render();
         window.scrollTo(0, 0);
     },
 
