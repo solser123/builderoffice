@@ -350,6 +350,7 @@ var Costs = {
             '<div class="form-group"><label>금액 (원)</label><input type="number" class="form-control" id="costAmount" value="' + (cost.amount || '') + '" placeholder="0"></div>' +
             '<div class="form-group"><label>거래처</label><input type="text" class="form-control" id="costVendor" value="' + esc(cost.vendor || '') + '" placeholder="예: (주)한국철강"></div>' +
             '</div>' +
+            '<div class="form-group"><label>지출명세서 분류</label><select class="form-control" id="costExpenseClass"><option value="">항목명으로 자동 분류</option>'+['일반 지출','세금','세무 수수료','보험료','은행 이자','대출 이자','대출 원금'].map(k=>'<option '+(cost.expenseClass===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div>'+
             TradeBook.form(cost,false) +
             '<div class="form-group"><label>지급 예정일 <span class="wi-hint">(선택)</span></label>' +
             '<input type="date" class="form-control" id="costDueDate" value="' + esc(cost.dueDate || '') + '"></div>' +
@@ -383,7 +384,7 @@ var Costs = {
         function v(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
         return {
             date: v('costDate'),
-            category: v('costCategory'),
+            category: v('costCategory'),expenseClass:v('costExpenseClass'),
             siteName: v('costSite'),
             name: v('costName'),
             amount: Number(v('costAmount')) || 0,

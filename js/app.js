@@ -203,7 +203,7 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = page.module();
         var content = document.getElementById('pageContent');
-        content.innerHTML = Workspace.draw() + (this.currentPage==='dashboard'?OwnerCash.render():'') + mod.render();
+        content.innerHTML = Workspace.draw() + mod.render();
         window.scrollTo(0, 0);
     },
 

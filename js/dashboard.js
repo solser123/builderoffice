@@ -185,9 +185,7 @@ var Dashboard = {
 
         var cf = Store.getCashFlow();
         var fin = Store.getAllSiteFinance();
-        // 아무 데이터도 없으면(갓 시작) 숨긴다 — 온보딩이 먼저다
-        if (!cf.contractAmount && !cf.billed && !cf.totalSpent && !cf.receivable && !cf.payable) return '';
-
+        var forecast=OwnerCash.render();
         var f = Store.formatCurrency;
         var posColor = cf.netPosition >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
         var netColor = cf.netThisMonth >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
@@ -195,7 +193,7 @@ var Dashboard = {
         // 자금 경고: 나갈 돈이 받을 돈보다 많으면
         var warn = '';
         if (cf.payable > cf.receivable && cf.payable > 0) {
-            warn = '<div class="cf-warn">⚠️ 나갈 돈이 받을 돈보다 ' +
+            warn = '<div class="cf-warn">⚠️ 전체 미지급액이 받을 돈보다 ' +
                 f(cf.payable - cf.receivable) + ' 많습니다. 자금 계획을 확인하세요' +
                 (cf.held > 0 ? ' (홀딩 ' + f(cf.held) + ' 포함)' : '') + '.</div>';
         }
@@ -241,12 +239,12 @@ var Dashboard = {
             warn +
             '<div class="cf-cards">' +
             card('💰 받을 돈', f(cf.receivable), 'var(--accent-info)', '미수 기성 (청구·미입금)', "App.navigate('billings')") +
-            card('📤 나갈 돈', f(cf.payable), 'var(--accent-warning)',
-                '미지급 ' + f(cf.toPay) + (cf.held > 0 ? ' · 홀딩 ' + f(cf.held) : ''), "App.navigate('costs')") +
-            card('⚖️ 순 자금', f(cf.netPosition), posColor, '받을 돈 − 나갈 돈') +
+            ExpenseSheet.card() +
+            card('⚖️ 순 자금', f(cf.netPosition), posColor, '전체 미수 − 전체 미지급') +
             card('📅 이번 달 현금', (cf.netThisMonth >= 0 ? '+' : '') + f(cf.netThisMonth), netColor,
                 '입금 ' + f(cf.inThisMonth) + ' · 지급 ' + f(cf.outThisMonth)) +
             '</div>' +
+            ExpenseSheet.render() + forecast +
             '<div class="cf-cards cf-cards-sub">' +
             card('계약 총액', f(cf.contractAmount), 'var(--text-primary)', cf.siteCount + '개 현장') +
             card('기성 청구 누계', f(cf.billed), 'var(--text-primary)', '입금 ' + f(cf.received)) +

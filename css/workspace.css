@@ -26,3 +26,25 @@ body{background:linear-gradient(120deg,#eef8ff,#f1fffb);color:#17384f}
 .staff-extra{display:grid;gap:12px;min-width:0;border:1px solid #bce2ea;border-radius:12px;padding:14px}.staff-extra legend{color:#07569d;font-weight:700}.staff-extra .staff-consent{display:block}.staff-extra input,.staff-extra select{width:100%}.staff-extra input[type=checkbox]{width:auto}#qrPrivate{margin-top:12px;line-height:2}
 
 .staff-list{display:grid;gap:5px}.staff-list button{white-space:normal;word-break:break-all;height:auto;max-width:100%}.staff-list{min-width:0}
+#expensesButton{font:inherit;text-align:left;background:#fff8ed;border:1px solid #efc894;cursor:pointer}
+#expensesButton span,#expensesButton strong{display:block}
+#expensesButton strong{color:#ac4500}
+#expensesButton:hover,#expensesButton[aria-expanded=true]{background:#ffefd9;border-color:#ca6500}
+#expensesReport{margin-top:14px;outline:none;min-width:0;max-width:100%}
+#expensesReport h3{margin-top:20px}
+.expense-scroll{overflow:auto;margin:12px 0}
+#expensesReport table{border-collapse:collapse;font-size:13px}
+#expensesReport th{background:#e3f1fb;text-align:left}
+#expensesReport td{text-align:left;white-space:normal;min-width:85px}
+#expensesReport td:last-child,#expensesReport th:last-child{text-align:right;white-space:nowrap;font-weight:700}
+.cf-block>.bo-sheet{margin-top:14px}
+
+#expensePrint{display:none}
+@media print{
+body:has(#expensePrint)>:not(#expensePrint),#expensePrint button{display:none!important}
+body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:block!important;position:static!important;overflow:visible!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;box-shadow:none!important;border:none!important;background:white!important;opacity:1!important;animation:none!important}
+#expensePrint td,#expensePrint th{min-width:0;padding:4px;font-size:9pt;white-space:normal}
+#expensePrint tr{break-inside:avoid}
+}
+
+.site-expense{padding:12px;margin:8px 0;border:1px solid #d6e8ef;border-radius:9px}.site-expense summary{color:#125491}#expensesReport h3{break-after:avoid}
