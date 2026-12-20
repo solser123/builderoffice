@@ -198,7 +198,7 @@ const Store = {
        민감 필드를 합쳐서 돌려주고, addPerson/updatePerson이 알아서 나눠 저장한다.
        =========================================================== */
     PERSONNEL_PRIVATE_KEY: 'builderoffice_personnelPrivate',
-    PRIVATE_FIELDS: ['qrPhone', 'residentId', 'bank', 'accountNumber', 'address', 'dailyWage'],
+    PRIVATE_FIELDS: ['qrEnvelope', 'qrPhone', 'residentId', 'bank', 'accountNumber', 'address', 'dailyWage'],
 
     _getPersonnelRaw() {
         return this._get(this.KEYS.PERSONNEL);

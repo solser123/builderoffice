@@ -22,3 +22,7 @@ body{background:linear-gradient(120deg,#eef8ff,#f1fffb);color:#17384f}
 #tradeGroup[hidden]{display:none}.bo-sheet table{width:100%;font-size:14px}.bo-sheet td{text-align:right;border-bottom:1px solid #e3eef6}.bo-sheet td:first-child{text-align:left}.bo-sheet input[placeholder^="자동"]::placeholder{color:#007561;opacity:1}
 
 .main-content:has(.bo-sheet){min-width:0;max-width:100%}.bo-sheet{overflow-wrap:anywhere}.bo-sheet label{min-width:0}
+
+.staff-extra{display:grid;gap:12px;min-width:0;border:1px solid #bce2ea;border-radius:12px;padding:14px}.staff-extra legend{color:#07569d;font-weight:700}.staff-extra .staff-consent{display:block}.staff-extra input,.staff-extra select{width:100%}.staff-extra input[type=checkbox]{width:auto}#qrPrivate{margin-top:12px;line-height:2}
+
+.staff-list{display:grid;gap:5px}.staff-list button{white-space:normal;word-break:break-all;height:auto;max-width:100%}.staff-list{min-width:0}

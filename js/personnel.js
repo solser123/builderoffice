@@ -758,6 +758,7 @@ var Personnel = {
             row('은행', priv ? (person.bank || '미등록') : Personnel.LOCKED) +
             row('계좌번호', priv ? Store.escapeHtml(Store.maskAccount(person.accountNumber, person)) : Personnel.LOCKED) +
             row('일당', priv ? Store.formatCurrency(person.dailyWage || 0) : Personnel.LOCKED) +
+            (priv && person.qrEnvelope && App.isAdminUser() ? '<div class="bo-sheet" id="qrPrivate"><button class="btn btn-secondary" onclick="Registration.view(this,\''+id+'\')">QR 제출 정보 확인 · 30초 표시</button></div>' : '') +
             row('등록유형', person.regType === 'full' ? '<span class="badge badge-green">정식</span>' : '<span class="badge badge-orange">약식</span>') +
             '</div></div>' +
             '<div class="modal-footer"><button class="btn btn-secondary" onclick="App.closeModal()">닫기</button>' +
@@ -832,7 +833,7 @@ var Personnel = {
         return f;
     },
 
-    savePerson: function () {
+    savePerson: async function () {
         var f = this._collectPersonFields();
         if (!f.name) { App.showToast('이름을 입력해주세요.', 'error'); return; }
 
@@ -840,7 +841,15 @@ var Personnel = {
         f.status = '활성';
         f.regType = (f.residentId && f.address && f.bank && f.accountNumber) ? 'full' : 'quick';
 
-        Store.addPerson(f);
+        var picker=document.getElementById('personFiles');
+        if(picker?.pending?.length){
+            var btn=document.querySelector('button[onclick="Personnel.savePerson()"]');
+            btn.disabled=true;picker.disabled=true;StaffFiles.list(picker);
+            try{await StaffFiles.saveAdmin(f,picker.pending);}
+            catch(e){App.showToast('원본 저장 실패 · 네트워크와 권한을 확인하세요.','error');return;}
+            finally{btn.disabled=false;picker.disabled=false;StaffFiles.list(picker);}
+            if(!picker.isConnected)return;
+        }else Store.addPerson(f);
         App.closeModal(); App.refreshPage();
         App.showToast(f.name + '님이 등록되었습니다.', 'success');
     },
@@ -863,8 +872,13 @@ var Personnel = {
         App.showToast('직원 정보가 수정되었습니다.', 'success');
     },
 
-    confirmDeletePerson: function (id) {
+    confirmDeletePerson: async function (id) {
         if (confirm('이 직원과 관련 출역 기록을 모두 삭제하시겠습니까?')) {
+            if(String(id).startsWith('qr_')){
+                if(!App.isAdminUser())return App.showToast('관리자만 삭제할 수 있습니다.','error');
+                try{await StaffFiles.purge(App.currentUser.companyId,id);}
+                catch(e){return App.showToast('개인 자료 정리 실패 · 다시 시도하세요.','error');}
+            }
             Store.deletePerson(id);
             App.refreshPage();
             App.showToast('직원이 삭제되었습니다.', 'info');

@@ -20,6 +20,16 @@ service firebase.storage {
       allow list, update, delete: if false;
     }
 
+    // 회사 명부에 노출된 ID만으로는 읽거나 재업로드할 수 없다.
+    match /staffOriginals/{companyId}/{id}/files.bin {
+      allow create: if resource == null && id.matches('qr_[0-9a-f]{48}')
+        && request.resource.contentType == 'application/octet-stream'
+        && request.resource.size > 28 && request.resource.size < 41 * 1024 * 1024
+        && firestore.get(/databases/(default)/documents/staffInvites/$(companyId)/tickets/$(id)).data.expires > request.time;
+      allow get, delete: if request.auth != null && role(companyId) in ['owner','admin'];
+      allow update, list: if false;
+    }
+
     // 기존 사진 경로
     match /companies/{companyId}/{allPaths=**} {
 

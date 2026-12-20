@@ -63,7 +63,16 @@ service cloud.firestore {
       return id.matches('qr_[0-9a-f]{48}') && exists(path)
         && get(path).data.expires > request.time && !existsAfter(path);
     }
+    // QR 키는 회사 구성원에게 공개되는 명부와 분리한다.
+    match /staffInvites/{c}/keys/{id} {
+      allow create: if isAdmin(c) && id.matches('qr_[0-9a-f]{48}')
+        && request.resource.data.keys().hasOnly(['secret'])
+        && request.resource.data.secret.matches('[A-Za-z0-9_-]{43}')
+        && existsAfter(/databases/$(database)/documents/staffInvites/$(c)/tickets/$(id));
+      allow get, delete: if isAdmin(c);
+    }
     match /staffInvites/{c}/tickets/{id} {
+      allow get, list: if isAdmin(c);
       allow create: if isAdmin(c) && id.matches('qr_[0-9a-f]{48}')
         && request.resource.data.keys().hasOnly(['expires'])
         && request.resource.data.expires > request.time
@@ -88,7 +97,10 @@ service cloud.firestore {
     }
     match /companies/{c}/personnelPrivate/{id} {
       allow create: if redeemStaff(c,id)
-        && request.resource.data.keys().hasOnly(['id','qrPhone','address'])
+        && request.resource.data.keys().hasOnly(['id','qrPhone','address','qrEnvelope'])
+        && (!('qrEnvelope' in request.resource.data) || (
+            request.resource.data.qrEnvelope.matches('[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22,1000}')
+            && exists(/databases/$(database)/documents/staffInvites/$(c)/keys/$(id))))
         && request.resource.data.id == id
         && request.resource.data.qrPhone.matches('01[016789][0-9]{7,8}')
         && request.resource.data.address.matches('[가-힣a-zA-Z0-9 (),.-]{0,120}');

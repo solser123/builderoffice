@@ -139,6 +139,7 @@ var App = {
 
     renderLogin: function () {
         TaxPlan.reset(); TimeSheet.reset();
+        document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
         document.getElementById('loginPage').style.display = 'block';

@@ -27,10 +27,10 @@ async function main(){
     const ticket=(u,c=company,id=token)=>f.doc(clients[u],'staffInvites',c,'tickets',id);
     const doc=(u,kind='personnel',c=company,id=token)=>f.doc(clients[u],'companies',c,kind,id);
     const issue=(u,id=token,delay=120000)=>f.setDoc(ticket(u,company,id),{expires:f.Timestamp.fromMillis(Date.now()+delay)});
-    const submit=(c=company,extra={},id=token,partial=false)=>{
+    const submit=(c=company,extra={},id=token,partial=false,detail={})=>{
         const b=f.writeBatch(clients.anon);
         b.set(doc('anon','personnel',c,id),{id,name:'가상직원',jobType:'철근공',status:'활성',regType:'quick',createdAt:new Date().toISOString(),...extra});
-        if(!partial)b.set(doc('anon','personnelPrivate',c,id),{id,qrPhone:'01000000000',address:'가상시 1'});
+        if(!partial)b.set(doc('anon','personnelPrivate',c,id),{id,qrPhone:'01000000000',address:'가상시 1',...detail});
         b.delete(ticket('anon',c,id));return b.commit();
     };
     for(const u of ['worker','anon','other'])await denied(issue(u));
@@ -41,7 +41,16 @@ async function main(){
     await denied(submit(company,{role:'owner'}));
     await denied(submit(company,{name:'<b>'}));
     await denied(submit(company,{},token,true));
-    await submit();
+    const key=u=>f.doc(clients[u],'staffInvites',company,'keys',token);
+    await denied(f.setDoc(key('anon'),{secret:'a'.repeat(43)}));
+    await f.setDoc(key('owner'),{secret:'a'.repeat(43)});
+    for(const u of ['worker','other','anon','partner','siteManager'])await denied(f.getDocFromServer(key(u)));
+    const envelope='a'.repeat(16)+'.'+'b'.repeat(50);
+    await denied(submit(company,{},token,false,{residentId:'test'}));
+    await denied(submit(company,{},token,false,{dailyWage:500000}));
+    await denied(submit(company,{},token,false,{qrEnvelope:'bad'}));
+    await submit(company,{},token,false,{qrEnvelope:envelope});
+    assert.equal((await f.getDocFromServer(doc('admin','personnelPrivate'))).data().qrEnvelope,envelope);
     await denied(submit(company,{name:'다른이름'}));
     await denied(f.getDocFromServer(doc('anon')));
     await denied(f.getDocFromServer(doc('worker','personnelPrivate')));

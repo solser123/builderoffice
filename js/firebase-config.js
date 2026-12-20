@@ -42,6 +42,7 @@ import {
 import {
     getStorage,
     ref,
+    getBytes,
     uploadBytes,
     getDownloadURL,
     deleteObject
@@ -131,6 +132,7 @@ if (isPlaceholder) {
 
         // Storage
         storageRef: (path) => ref(storage, path),
+        getBytes,
         uploadBytes,
         getDownloadURL,
         deleteObject
