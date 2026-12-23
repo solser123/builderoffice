@@ -2,7 +2,7 @@ var Workspace = {
     groups:[
         ['홈','dashboard'],['현장','sites','workinput','materials','safety'],
         ['견적·계약·기성','estimates','contracts','billings'],['인사·노무','personnel'],
-        ['회계·세무','costs','cash','tax'],['문서·결재','documents','approvals'],['설정','team']
+        ['회계·세무','costs','cash','tax','inbox'],['문서·결재','documents','templates','approvals'],['설정','team']
     ],
     draw:function(){
         var html='',sub='',current=App.currentPage;

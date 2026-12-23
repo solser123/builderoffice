@@ -26,6 +26,7 @@ import {
     collection,
     doc,
     getDoc,
+    getDocsFromServer,
     getDocs,
     addDoc,
     updateDoc,
@@ -117,6 +118,7 @@ if (isPlaceholder) {
         doc: (ref, ...segments) =>
             (typeof ref === 'string' ? doc(db, ref, ...segments) : doc(ref, ...segments)),
         getDoc,
+        getDocsFromServer,
         getDocs,
         addDoc,
         updateDoc,

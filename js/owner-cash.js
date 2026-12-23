@@ -195,7 +195,7 @@ var ExpenseSheet={
     },
     toggle:function(){
         if(!App.isAdminUser())return;
-        this.expanded=!this.expanded;this.update();
+        this.expanded=!this.expanded;if(Receipts.expanded){Receipts.expanded=false;App.refreshPage();}else this.update();
         document.getElementById(this.expanded?'expensesReport':'expensesButton').focus();
     },
     update:function(){
@@ -225,7 +225,7 @@ var ExpenseSheet={
 };
 if(typeof window!=='undefined'){
     window.addEventListener('beforeprint',function(){
-        var report=document.querySelector('#expensesReport:not([hidden])');
+        var report=document.querySelector('#expensesReport:not([hidden]),#receiptsReport:not([hidden])');
         if(!report||!App.isAdminUser())return;
         document.getElementById('expensePrint')?.remove();
         var copy=report.cloneNode(true);copy.id='expensePrint';copy.querySelectorAll("details").forEach(el=>el.open=true);document.body.appendChild(copy);

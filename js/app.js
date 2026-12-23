@@ -17,6 +17,8 @@ var App = {
         personnel: { title: '인원 관리', icon: '👷', module: function () { return Personnel; } },
         materials: { title: '자재 관리', icon: '📦', module: function () { return Materials; } },
         safety: { title: '안전 관리', icon: '🦺', module: function () { return Safety; } },
+        templates: { title: '공용 양식함', module: function () { return OfficeFiles; } },
+        inbox: { title: '메일 증빙함', module: function () { return OfficeFiles; }, adminOnly: true },
         documents: { title: '문서 관리', icon: '📂', module: function () { return Documents; } },
         approvals: { title: '승인함', icon: '✅', module: function () { return Approvals; } },
         // 수주 흐름: 견적 → 계약 → 기성
@@ -138,7 +140,7 @@ var App = {
     },
 
     renderLogin: function () {
-        OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
+        Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
         document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
@@ -203,7 +205,10 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = page.module();
         var content = document.getElementById('pageContent');
+        var oldScan=document.getElementById('tradePanel');
         content.innerHTML = Workspace.draw() + mod.render();
+        TradeScan.mount(content,oldScan);
+        if(mod===OfficeFiles)OfficeFiles.reload();
         window.scrollTo(0, 0);
     },
 

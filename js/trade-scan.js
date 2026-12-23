@@ -1,0 +1,202 @@
+// 금액은 문서에 적힌 원 단위만 읽고 장부 등록은 기존 결재 절차를 따른다.
+var TradeScan={
+    parse(raw){
+        const t=raw.normalize('NFKC').replace(/\s/g,'').replace(/，/g,',');
+        const kind=/기성(?:금|고)?(?:청구|신청)|금회(?:기성|청구)/.test(t)?'기성청구':
+            /견적서|견적금액/.test(t)?'견적':/거래명세(?:서|표)|거래내역서/.test(t)?'거래명세':/지출결의서|매입명세서|비용청구서|지급요청서/.test(t)?'지출증빙':/송장/.test(t)?'송장':'기타';
+        const d=t.match(/(?:작성일자?|청구일자?|거래일자?|견적일자?)[:：]?(20\d\d)[년./-](\d{1,2})[월./-](\d{1,2})/)||
+            t.match(/(20\d\d)[년./-](\d{1,2})[월./-](\d{1,2})/);
+        let date=d?d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0'):'';
+        if(date&&(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))date='';
+        const lines=raw.split('\n').map(l=>l.replace(/\s/g,''));
+        const client=lines.map(l=>l.match(/^(?:수신처?|거래처|발주처|공급받는자)?[:：]?(.{2,40}?)(?:貴|귀중|귀하)/)).find(m=>m&&!/담당자|부장|과장/.test(m[1]));
+        const vendor=client?.[1]||lines.map(l=>l.match(/^(?:거래처|발주처|수신처|공급받는자)[:：]?(.{2,40})$/)).find(Boolean)?.[1]||t.match(/(?:거래처|발주처|수신처|공급받는자)[:：]([^:：]{2,24}?)(?=등록번호|사업자|공급자|담당자|주소|전화)/)?.[1]||'';
+        const supplier=lines.map(l=>l.match(/^(?:공급자|매입처|지급처)[:：]?(.{2,40})$/)).find(Boolean)?.[1]||'';
+        const name=lines.map(l=>l.match(/(?:거래건명|공사명|건명|품의명)[:：]?(.{1,80})/)).find(Boolean)?.[1]?.split(/(?:상호|등록번호|공급자|사업자번호)/)[0]||'';
+        const patterns=kind==='기성청구'?['(?:금회|이번회|당월)(?:기성고?|기성금|기성공사)?(?:청구|지급|신청)?(?:금액|액|금)','(?<!누계|누적|전회|기성누계|누계기성|전회기성|기청구|계약)청구금액']:
+            ['총합계금액|총견적금액|총청구금액|최종금액|합계금액|총합계|총액|견적금액|청구금액|지급금액','합계'];
+        let amount=0,evidence='';
+        if(!['송장','기타'].includes(kind))for(const pat of patterns){
+            const hits=[...t.matchAll(new RegExp('('+pat+')(?:[:：₩￦금원정]|일금|[(]원[)])*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?![0-9,.만원억천])','g'))];
+            if(!hits.length)continue;
+            if(hits.some(m=>/^\|\d/.test(t.slice(m.index+m[0].length)))){evidence='합계 옆의 여러 숫자 확인 필요';break;}
+            evidence=hits.map(m=>m[0]).join(' · ').slice(0,150);
+            if(new Set(hits.map(m=>m[2])).size===1)amount=Number(hits[0][2].replaceAll(',',''));
+            break;
+        }
+        if(/단위[:：]?(?:천|만|백만)원/.test(t)||!Number.isSafeInteger(amount))amount=0;
+        const vat=/(부가세|부가가치세|VAT)[:：]?(별도|포함)/i.exec(t);
+        const ours=/플랜트팩토리/.test(t);
+        const type=!amount||!date?'검토':kind==='견적'?'견적':kind==='지출증빙'||/플랜트팩토리/.test(vendor)?'지출':ours&&vendor?'청구':'검토';
+        return {kind,amount,date,vendor:type==='지출'?(/플랜트팩토리/.test(supplier)?'':supplier):vendor,name,type,evidence,vat:vat?vat[2]:'미확인'};
+    },
+    async read(file,add,ocr,alive){
+        const base=new URL('js/import-lib/',document.baseURI).href;
+        if(file.size>50*1024*1024)throw Error('50MB 초과');
+        if(/\.xlsx?$/i.test(file.name)){
+            if(!window.XLSX)await TimeSheet.script('xlsx.full.min.js');
+            const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true,sheetRows:5001});
+            for(const [i,key] of wb.SheetNames.entries()){
+                if(wb.Workbook?.Sheets?.[i]?.Hidden)continue;
+                const sheet=wb.Sheets[key];
+                if(sheet['!fullref']){add(key,'','5000행 초과 · 직접 확인');continue}
+                const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,blankrows:false});
+                add(key,rows.map(r=>r.map(c=>c instanceof Date?[c.getFullYear(),String(c.getMonth()+1).padStart(2,'0'),String(c.getDate()).padStart(2,'0')].join('-'):c).join(' ').replace(/(\d) +(?=\d)/g,'$1|')).join('\n'));
+            }
+            return;
+        }
+        if(!/\.pdf$/i.test(file.name))throw Error('PDF 또는 Excel만 가능');
+        const lib=await import('./import-lib/pdf.min.mjs');
+        lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
+        const pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+        let worker;
+        try{
+            for(let i=1;i<=pdf.numPages&&alive();i++){
+                const page=await pdf.getPage(i),lines=[];
+                for(const t of (await page.getTextContent()).items){
+                    if(!t.str?.trim())continue;
+                    const y=t.transform[5];
+                    let line=lines.find(l=>Math.abs(l.y-y)<3);
+                    if(!line){line={y,items:[]};lines.push(line)}
+                    line.items.push(t);
+                }
+                let raw=lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(' ')).join('\n');
+                let note='';
+                if(!raw&&ocr){
+                    if(!window.Tesseract)await TimeSheet.script('tesseract.min.js');
+                    if(!worker)worker=await Tesseract.createWorker('kor',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.wasm.js',langPath:base.slice(0,-1),workerBlobURL:false});
+                    const canvas=document.createElement('canvas'),size=page.getViewport({scale:1});
+                    const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(size.width,size.height))});
+                    canvas.width=viewport.width;canvas.height=viewport.height;
+                    await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+                    raw=(await worker.recognize(canvas)).data.text;
+                    note='스캔 · 검토 필요';
+                }
+                add(i+'쪽',raw,note||(!raw?'이미지 · 미집계':''));
+                page.cleanup();
+            }
+        }finally{await worker?.terminate();await pdf.destroy()}
+    },
+    mount(content,old){
+        if(!App.isAdminUser()||!['templates','billings','costs','estimates','documents','cash'].includes(App.currentPage))return;
+        if(old&&old.owner===App.currentUser&&old.page===App.currentPage){
+            content.prepend(old);this.draw(old);return;
+        }
+        const box=document.createElement('section');
+        box.className='bo-sheet';box.id='tradePanel';box.rowsData=[];box.owner=App.currentUser;box.page=App.currentPage;
+        box.innerHTML='<h3>청구·지출 자동 인식</h3><p>거래명세서 · 기성청구서 · 견적서　PDF, Excel 여러 파일 선택 가능</p>'+
+            '<div class="bo-row"><input aria-label="거래 서류 선택" id="tradeFiles" type="file" multiple accept=".pdf,.xlsx,.xls"><label><input type="checkbox">스캔 PDF 문자 인식</label><button class="btn btn-secondary">목록 비우기</button></div>'+
+            '<small>이 화면에서 선택한 서류만 집계합니다. 원본은 서버에 저장되지 않습니다. 화면 이동 전 필요한 항목을 등록하세요.</small>'+
+            '<p id="tradeStatus" role="status"></p><div id="tradeTotals"></div><div id="tradeReview"></div>';
+        content.prepend(box);
+        const input=box.querySelector('#tradeFiles'),status=box.querySelector('p[role]'),clear=box.querySelector('button');
+        clear.onclick=()=>{box.rowsData=[];status.textContent='';this.draw(box)};
+        input.onchange=async()=>{
+            const files=Array.from(input.files),ocr=box.querySelector('[type=checkbox]').checked;
+            input.disabled=clear.disabled=true;
+            const issues=[];
+            try{
+                for(const file of files){
+                    status.textContent=file.name+' 읽는 중…';
+                    const batch=[];
+                    try{
+                        await this.read(file,(page,raw,note)=>{
+                            const row=this.parse(raw);
+                            if(note)row.type='검토';
+                            batch.push({...row,page,file:file.name,note});
+                            status.textContent=file.name+' · '+page+' 확인 중…';
+                        },ocr,()=>box.isConnected);
+                        box.rowsData.push(...batch);
+                    }catch(e){issues.push(file.name+' 읽기 실패 · 파일 형식, 크기(50MB), 암호를 확인하세요.')}
+                    if(!box.isConnected)return;
+                }
+                status.textContent=box.rowsData.length+'쪽·시트 확인　'+issues.join(' / ');
+                this.draw(box);
+            }finally{input.value='';input.disabled=clear.disabled=false}
+        };
+    },
+    draw(box){
+        const expanded=box.querySelector('details')?.open;
+        const totals=box.querySelector('#tradeTotals'),review=box.querySelector('#tradeReview');
+        totals.replaceChildren();review.replaceChildren();
+        if(!box.rowsData.length)return;
+        const groups=new Map(),seen=new Set(),bills=Store.getBillings(),costs=Store.getCosts();
+        const excluded=document.createElement('details');
+        excluded.open=!!expanded;
+        const summary=document.createElement('summary');excluded.append(summary);
+        const amount=n=>n?n.toLocaleString('ko-KR')+'원':'자료 없음';
+        let count=0;
+        for(const r of box.rowsData){
+            const line=document.createElement('div');
+            line.className='trade-line';
+            const title=document.createElement('strong');
+            title.textContent=[r.file,r.page,r.kind,r.name,r.note].filter(Boolean).join(' · ');
+            line.append(title);
+            const key=[r.date,r.vendor.replace(/\s/g,''),r.amount,r.type].join('|');
+            const valid=r.date&&Number.isSafeInteger(r.amount)&&r.amount>0&&r.type!=='검토';
+            const posted=r.type==='청구'?bills.some(b=>b.billDate===r.date&&+b.billAmount===r.amount):
+                r.type==='지출'&&costs.some(c=>c.date===r.date&&+c.amount===r.amount);
+            const duplicate=valid&&seen.has(key);
+            if(valid)seen.add(key);
+            const included=valid&&!duplicate;
+            if(included){
+                const group=r.date.slice(0,7)+' · '+(r.vendor||'거래처 미확인');
+                if(!groups.has(group))groups.set(group,{청구:0,지출:0,견적:0});
+                groups.get(group)[r.type]+=r.amount;
+            }
+            const info=document.createElement('div');
+            info.textContent=[r.evidence,'부가세 '+r.vat,duplicate?'중복 의심 · 제외':!valid?'집계 제외':'',posted?'장부에 같은 날짜·금액 있음':''].filter(Boolean).join('　');
+            line.append(info);
+            const fields=document.createElement('div');fields.className='bo-row';line.append(fields);
+            for(const [k,label,type] of [['type','구분','select'],['date','문서일','date'],['vendor','거래처','text'],['amount','문서 금액(원)','number']]){
+                const l=document.createElement('label');l.textContent=label;
+                const el=document.createElement(type==='select'?'select':'input');
+                if(type==='select')for(const option of ['검토','청구','지출','견적'])el.add(new Option(option,option));
+                else el.type=type;
+                el.value=r[k]||'';
+                el.onchange=()=>{r[k]=k==='amount'?Number(el.value):el.value.trim();this.draw(box)};
+                l.append(el);fields.append(l);
+            }
+            if(included&&r.type!=='견적'){
+                const btn=document.createElement('button');btn.className='btn btn-primary';
+                btn.textContent=r.type==='청구'?'기성청구 작성':'비용 작성';
+                btn.onclick=()=>{
+                    if(posted&&!confirm('같은 날짜와 금액의 장부 내역이 있습니다. 별도 거래가 맞습니까?'))return;
+                    const memo=[r.kind,r.name,r.page,'부가세 '+r.vat].join(' ');
+                    if(r.type==='청구'){
+                        Billings.showModal();
+                        for(const [id,v] of Object.entries({blPrime:r.vendor,blAmount:r.amount,blDate:r.date,blMemo:memo}))document.getElementById(id).value=v;
+                    }else{
+                        Costs.showAddModal();
+                        for(const [id,v] of Object.entries({costName:r.name||r.kind,costVendor:r.vendor,costAmount:r.amount,costDate:r.date,costMemo:memo}))document.getElementById(id).value=v;
+                    }
+                };
+                fields.append(btn);
+            }
+            if(!valid||duplicate){excluded.append(line);count++}else review.append(line);
+        }
+        if(count){summary.textContent='미집계 '+count+'건 · 송장, 이미지, 미인식 및 중복 확인';review.append(excluded)}
+        const months=new Map();
+        for(const [key,g] of groups){
+            const m=key.slice(0,7);
+            if(!months.has(m))months.set(m,{청구:0,지출:0,견적:0});
+            for(const k of Object.keys(g))months.get(m)[k]+=g[k];
+        }
+        const output=document.createElement('output');
+        for(const [m,g] of months){
+            const head=document.createElement('h3');
+            head.textContent=m+' 전체　청구 '+amount(g.청구)+'　지출 '+amount(g.지출)+'　견적 '+amount(g.견적);
+            output.append(head);
+        }
+        for(const [key,g] of Array.from(groups).sort(([a],[b])=>a.localeCompare(b))){
+            const p=document.createElement('div');
+            p.textContent=key+'　청구 '+amount(g.청구)+'　지출 '+amount(g.지출)+'　견적 '+amount(g.견적);
+            output.append(p);
+        }
+        if(!groups.size)output.textContent='집계 가능한 금액이 없습니다. 미집계 내역을 확인하세요.';
+        totals.append(output);
+        const note=document.createElement('small');
+        note.textContent='문서일 기준 예상액 · 입출금 실적과 다릅니다. 견적은 별도입니다. 명세서와 기성청구서가 같은 거래면 하나를 검토로 변경하세요. 저장 전 부가세 포함 총액과 거래 방향을 확인하세요.';
+        totals.append(note);
+    }
+};

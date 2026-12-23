@@ -238,13 +238,13 @@ var Dashboard = {
             '</div>' +
             warn +
             '<div class="cf-cards">' +
-            card('💰 받을 돈', f(cf.receivable), 'var(--accent-info)', '미수 기성 (청구·미입금)', "App.navigate('billings')") +
+            Receipts.card(cf.receivable) +
             ExpenseSheet.card() +
             card('⚖️ 순 자금', f(cf.netPosition), posColor, '전체 미수 − 전체 미지급') +
             card('📅 이번 달 현금', (cf.netThisMonth >= 0 ? '+' : '') + f(cf.netThisMonth), netColor,
                 '입금 ' + f(cf.inThisMonth) + ' · 지급 ' + f(cf.outThisMonth)) +
             '</div>' +
-            ExpenseSheet.render() + forecast +
+            Receipts.render() + ExpenseSheet.render() + forecast +
             '<div class="cf-cards cf-cards-sub">' +
             card('계약 총액', f(cf.contractAmount), 'var(--text-primary)', cf.siteCount + '개 현장') +
             card('기성 청구 누계', f(cf.billed), 'var(--text-primary)', '입금 ' + f(cf.received)) +

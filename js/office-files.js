@@ -1,0 +1,105 @@
+var OfficeFiles={
+    valid:function(box){return box.isConnected&&box.dataset.kind===App.currentPage&&box.company===App.currentUser?.companyId&&(box.dataset.kind==='templates'||App.isAdminUser());},
+    render:function(){
+        var mail=App.currentPage==='inbox',admin=App.isAdminUser();
+        if(mail&&!admin)return '';
+        var head=mail?'<h2>메일 증빙함</h2><p>네이버 메일 수집기가 올린 파일입니다. 발신자와 원본을 대조하세요. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small>':
+            '<h2>공용 양식함</h2><p>입력한 내용을 회사 양식에 맞춰 파일로 내려받으세요.</p>'+PFWriter.render()+'<hr><h3>자료 입력용 양식</h3>'+
+            '<div class="bo-row"><button class="btn btn-primary" onclick="OfficeFiles.sample(0)">공수 입력 엑셀</button><button class="btn btn-secondary" onclick="OfficeFiles.sample(1)">거래명세서 엑셀</button><a href="https://www.law.go.kr/" target="_blank" rel="noopener">국가법령정보센터 · 별표/서식 검색</a></div>'+
+            '<p>공수 입력 엑셀은 <a href="#personnel">인사·노무 → 공수 입력</a>에서 불러옵니다. 거래명세서는 아래에서 작성값을 확인합니다.</p>'+
+            '<label>거래명세서 양식 확인<input type="file" accept=".xlsx" onchange="OfficeFiles.inspect(this)"></label><output id="checkForm">작성한 거래명세서를 선택하면 합계와 오류 행을 확인합니다.</output>';
+        return '<section class="bo-sheet">'+head+'</section><section class="bo-sheet" id="library" data-kind="'+App.currentPage+'">'+
+            (!mail&&admin?'<details><summary>회사 양식 등록</summary><p>회사 구성원이 다운로드할 수 있습니다. 개인정보가 없는 빈 서식만 등록하세요.</p><div class="bo-row"><select aria-label="분류" id="formKind">'+['합의서','법정 서식','계약·기성','인사·노무','안전','경리','기타'].map(x=>'<option>'+x+'</option>').join('')+'</select><input aria-label="양식 파일" id="formFile" type="file" accept=".pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.pptx"><button class="btn btn-primary" onclick="OfficeFiles.add(this)">올리기</button></div><small>PDF, 한글, 워드, 엑셀, PPTX · 20MB 이하</small></details>':'')+
+            '<div class="bo-row"><input type="search" id="librarySearch" placeholder="파일명·분류·발신자 검색" oninput="OfficeFiles.draw()">'+(mail?'<select aria-label="검토 상태" id="mailState" onchange="OfficeFiles.draw()"><option value="">전체</option><option value="pending">검토 대기</option><option value="checked">검토 완료</option><option value="ignored">제외</option></select>':'')+'<button class="btn btn-secondary" onclick="OfficeFiles.reload()">새로고침</button></div><p role="status"></p><div id="libraryList"></div></section>';
+    },
+    sample:async function(i){
+        if(!window.XLSX)await TimeSheet.script('xlsx.full.min.js');
+        var title=['공수 입력','거래명세서','합의서 초안'][i];
+        var rows=[[['날짜','성명','공수']],[['거래일','거래처','현장','품목','수량','단가','공급가액','세액','합계금액']],
+            [['합의서 · 사내 검토용'],['작성일'],['현장명'],['당사자 1'],['당사자 2'],['합의 대상'],['합의 내용'],['이행 기한'],['지급 조건'],['추가 약정'],['첨부 자료'],['당사자 1 서명'],['당사자 2 서명']]][i];
+        var book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(rows);
+        sheet['!cols']=i===2?[{wch:28},{wch:70}]:rows[0].map(()=>({wch:20}));
+        XLSX.utils.book_append_sheet(book,sheet,title);XLSX.writeFile(book,'빌더오피스 '+title+'.xlsx');
+    },
+    inspect:async function(input){
+        var file=input.files[0],box=document.getElementById('checkForm');if(!file)return;
+        try{
+            if(file.size>20971520)throw Error();
+            if(!window.XLSX)await TimeSheet.script('xlsx.full.min.js');
+            var sheet=XLSX.read(await file.arrayBuffer(),{sheetRows:5002}).Sheets['거래명세서'];
+            var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+            if(rows.length>5001||rows.shift().join('|')!=='거래일|거래처|현장|품목|수량|단가|공급가액|세액|합계금액')throw Error();
+            var sum=0,errors=[],count=0;
+            rows.forEach((r,j)=>{
+                if(!r.some(x=>x!==''))return;
+                var date=typeof r[0]==='number'?XLSX.SSF.format('yyyy-mm-dd',r[0]):r[0];
+                if(!TradeBook.dateOK(date)||!r[1]||!r[3]||![6,7,8].every(k=>Number.isSafeInteger(r[k]))||r[6]+r[7]!==r[8])errors.push(j+2);
+                else{count++;sum+=r[8];}
+            });
+            box.textContent='정상 '+count+'행 · 합계 '+sum.toLocaleString()+'원 · 오류 '+errors.length+'행 '+errors.slice(0,15).join(', ')+' · 장부에 저장되지 않습니다.';
+        }catch(e){box.textContent='거래명세서 양식, 열 제목, 5천 행 및 20MB 제한을 확인하세요.';}
+    },
+    reload:async function(){
+        var box=document.getElementById('library');if(!box)return;
+        box.company=App.currentUser?.companyId;
+        if(!this.valid(box))return;
+        box.path='officeFiles/'+box.company+'/'+box.dataset.kind;
+        var msg=box.querySelector('p[role=status]');msg.textContent='조회 중…';
+        try{
+            var snap=await FB.getDocsFromServer(FB.collection(box.path));
+            if(!this.valid(box))return;
+            box.rows=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.at.seconds-a.at.seconds);
+            msg.textContent='';this.draw();
+        }catch(e){msg.textContent='조회하지 못했습니다. 회사 권한과 연결 상태를 확인하세요.';}
+    },
+    draw:function(){
+        var box=document.getElementById('library');if(!box||!this.valid(box)||!box.rows)return;
+        var q=document.getElementById('librarySearch').value.trim().toLowerCase(),state=document.getElementById('mailState')?.value;
+        var mail=box.dataset.kind==='inbox',rows=box.rows.filter(x=>(!state||x.status===state)&&[x.name,x.category,x.sender].join(' ').toLowerCase().includes(q));
+        var list=document.getElementById('libraryList');list.replaceChildren();
+        list.textContent=rows.length+'건'+(mail?' · 전체 검토 대기 '+box.rows.filter(x=>x.status==='pending').length+'건':'');
+        rows.forEach(x=>{
+            var item=document.createElement('div');item.className='bo-row file-entry';
+            var label=document.createElement('span');label.textContent=[x.date,x.category,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
+            function btn(title,fn){
+                var b=document.createElement('button');b.textContent=title;b.className='btn btn-secondary btn-sm';
+                b.onclick=async function(){if(!OfficeFiles.valid(box))return;b.disabled=true;try{await fn();}catch(e){alert('처리 실패 · 파일과 회사 권한을 확인하세요.');}finally{b.disabled=false;}};
+                item.appendChild(b);
+            }
+            var ref=FB.doc(box.path,x.id),file=FB.storageRef(box.path+'/'+x.id);
+            btn('다운로드',async()=>{
+                var bytes=await FB.getBytes(file,20971520);
+                if(!this.valid(box)||await this.digest(bytes)!==x.id)throw Error();
+                var a=document.createElement('a');a.download=x.name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e]/g,'_');a.href=URL.createObjectURL(new Blob([bytes]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+            });
+            if(mail){
+                var options={pending:'검토 대기',checked:'검토 완료',ignored:'제외'};
+                var status=document.createElement('b');status.textContent=options[x.status];item.appendChild(status);
+                Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{await FB.updateDoc(ref,{status:k});if(this.valid(box))this.reload();}));
+            }else if(App.isAdminUser())btn('삭제',async()=>{
+                if(!confirm('공용 양식을 삭제하시겠습니까?'))return;
+                try{await FB.deleteObject(file);}catch(e){if(e.code!=='storage/object-not-found')throw e;}
+                await FB.deleteDoc(ref);if(this.valid(box))this.reload();
+            });
+            list.appendChild(item);
+        });
+    },
+    digest:async function(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');},
+    add:async function(btn){
+        var input=document.getElementById('formFile'),file=input.files[0],box=document.getElementById('library');
+        if(!this.valid(box)||!App.isAdminUser()||box.dataset.kind!=='templates')return;
+        if(!file||!file.size||file.size>20971520||file.name.length>160||!/\.(pdf|docx?|hwpx?|xlsx?|pptx)$/i.test(file.name))return alert('서식 파일과 크기를 확인하세요.');
+        btn.disabled=true;
+        try{
+            var bytes=await file.arrayBuffer(),id=await this.digest(bytes),ref=FB.doc(box.path,id),path=FB.storageRef(box.path+'/'+id);
+            if((await FB.getDoc(ref)).exists())return alert('같은 내용의 양식이 등록되어 있습니다.');
+            if(!this.valid(box))return;
+            var category=document.getElementById('formKind').value;
+            try{await FB.uploadBytes(path,new Uint8Array(bytes),{contentType:'application/octet-stream'});}
+            catch(e){if(await this.digest(await FB.getBytes(path,20971520))!==id)throw e;}
+            await FB.setDoc(ref,{category,name:file.name,size:file.size,sender:'',status:'pending',at:FB.serverTimestamp(),date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})});
+            input.value='';if(this.valid(box))this.reload();
+        }catch(e){alert('등록하지 못했습니다. 관리자 권한과 연결 상태를 확인하세요.');}
+        finally{btn.disabled=false;}
+    }
+};

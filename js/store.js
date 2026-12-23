@@ -1051,6 +1051,7 @@ const Store = {
     },
 
     // --- 기성 (회차별) ---
+    billingBalance(b) { return b.billDate ? Math.max(0,(Number(b.billAmount)||0)-(Number(b.paidAmount)||0)) : 0; },
     getBillings() { return this._get(this.KEYS.BILLINGS); },
     addBilling(b) {
         var arr = this.getBillings();
@@ -1126,7 +1127,7 @@ const Store = {
             contractAmount: contractAmount,        // 계약 금액
             billed: billed,                        // 기성 청구 누계
             received: received,                    // 실제 입금
-            receivable: billed - received,         // 미수금 (청구했는데 안 들어온 돈)
+            receivable: sum(billings, this.billingBalance),         // 미수금 (청구했는데 안 들어온 돈)
             remainToBill: contractAmount - billed, // 앞으로 청구할 금액
             spent: spent,                          // 총 지출
             unpaidCost: unpaid,                    // 미지급금 (나가야 할 돈)
@@ -1194,7 +1195,7 @@ const Store = {
         // ── 누적 포지션 ──
         var billed = sum(billings, function (b) { return b.billAmount; });
         var received = sum(billings, function (b) { return b.paidAmount; });
-        var receivable = billed - received;                       // 받을 돈(미수 기성)
+        var receivable = sum(billings, this.billingBalance);                       // 받을 돈(미수 기성)
 
         var toPay = sum(costs.filter(function (c) {               // 나갈 돈(승인·미지급)
             return c.approvalStatus === '승인' && c.paymentStatus === '미지급';

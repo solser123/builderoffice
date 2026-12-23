@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const scan=Function(require('node:fs').readFileSync(__dirname+'/../js/trade-scan.js','utf8')+';return TradeScan')();
+const read=s=>scan.parse('테스트 귀중\n2026년 12월 09일\n공급자 플랜트팩토리\n'+s);
+const row=read('거 래 명 세 서\n합 계 금 액 1,234,000');
+assert.equal(row.amount,1234000);
+assert.equal(row.vendor,'테스트');
+assert.equal(row.date,'2026-12-09');
+assert.equal(row.type,'청구');
+assert.equal(row.vat,'미확인');
+assert.equal(read('기성청구서\n전회청구금액 100,000\n금회 청구금액 30,000\n누계금액 130,000').amount,30000);
+assert.equal(read('기성청구서\n누계청구금액 100,000').amount,0);
+assert.equal(read('거래명세서\n합계금액 100,000\n합계금액 200,000').amount,0);
+assert.equal(read('견적서\n견적금액 300,000').type,'견적');
+assert.equal(read('지출결의서\n지급금액 300,000').type,'지출');
+assert.equal(read('제품 납품 송장\n합계 300,000').amount,0);
+assert.equal(read('견적서\n단위 천원\n합계금액 300').amount,0);
+console.log('trade scan OK');

@@ -8,20 +8,20 @@
   <title>BuilderOffice | 건설현장 통합관리</title>
   <!-- ?v= 는 캐시 무효화용. 배포로 파일을 고칠 때마다 숫자를 올린다.
        (파일명에 해시가 없어 이 값이 없으면 브라우저가 옛 파일을 계속 쓴다) -->
-  <link rel="stylesheet" href="css/styles.css?v=30">
-  <link rel="stylesheet" href="css/portal.css?v=30">
-  <link rel="stylesheet" href="css/mobile.css?v=30">
+  <link rel="stylesheet" href="css/styles.css?v=34">
+  <link rel="stylesheet" href="css/portal.css?v=34">
+  <link rel="stylesheet" href="css/mobile.css?v=34">
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏗️</text></svg>">
   <link rel="stylesheet" as="style" crossorigin
     href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.8/dist/web/static/pretendard.css" />
 
   <!-- Firebase SDK (CDN 모듈 방식 - type="module" 필요) -->
-  <script type="module" src="js/firebase-config.js?v=30"></script>
+  <script type="module" src="js/firebase-config.js?v=34"></script>
 
   <!-- Capacitor (Android/iOS 빌드 시 자동 주입됨) -->
   <!-- <script src="capacitor.js"></script> -->
-  <link rel="stylesheet" href="css/workspace.css?v=30">
+  <link rel="stylesheet" href="css/workspace.css?v=34">
 </head>
 
 <body class="vibrant-mode">
@@ -81,6 +81,8 @@
         <a href="#costs" class="mobile-more-item" onclick="App.closeMobileMore()">💰 비용 관리</a>
         <a href="#personnel" class="mobile-more-item" onclick="App.closeMobileMore()">👷 인원 관리</a>
         <a href="#materials" class="mobile-more-item" onclick="App.closeMobileMore()">📦 자재 관리</a>
+        <a href="#templates" class="mobile-more-item" onclick="App.closeMobileMore()">공용 양식함</a>
+        <a href="#inbox" class="mobile-more-item admin-only" style="display:none" onclick="App.closeMobileMore()">메일 증빙함</a>
         <a href="#documents" class="mobile-more-item" onclick="App.closeMobileMore()">📂 문서 관리</a>
         <a href="#cash" class="mobile-more-item admin-only" onclick="App.closeMobileMore()" style="display:none;">📊 중앙 경리</a>
         <a href="#tax" class="mobile-more-item admin-only" onclick="App.closeMobileMore()" style="display:none;">세금과 보험료</a>
@@ -114,39 +116,45 @@
   </div>
 
   <!-- Scripts (로딩 순서 중요: sync → store → db → photos → kosha-forms → modules → app) -->
-  <script src="js/sync.js?v=30"></script>
-  <script src="js/store.js?v=30"></script>
-  <script src="js/db.js?v=30"></script>
-  <script src="js/photos.js?v=30"></script>
-  <script src="js/kosha-forms.js?v=30"></script>
-  <script src="js/mobile.js?v=30"></script>
-  <script src="js/login.js?v=30"></script>
-  <script src="js/onboarding.js?v=30"></script>
-  <script src="js/dashboard.js?v=30"></script>
-  <script src="js/sites.js?v=30"></script>
-  <script src="js/workinput.js?v=30"></script>
-  <script src="js/costs.js?v=30"></script>
-  <script src="js/orders.js?v=30"></script>
-  <script src="js/personnel.js?v=30"></script>
-  <script src="js/materials.js?v=30"></script>
-  <script src="js/safety.js?v=30"></script>
-  <script src="js/kosha-ui.js?v=30"></script>
-  <script src="js/documents.js?v=30"></script>
-  <script src="js/approvals.js?v=30"></script>
-  <script src="js/finance-cloud.js?v=30"></script>
-  <script src="js/funds.js?v=30"></script>
-  <script src="js/ledger.js?v=30"></script>
-  <script src="js/cash-demo.js?v=30"></script>
-  <script src="js/team.js?v=30"></script>
-<script src="js/workspace.js?v=30"></script>
-<script src="js/trade-book.js?v=30"></script>
-<script src="js/owner-cash.js?v=30"></script>
-<script src="js/tax.js?v=30"></script>
+  <script src="js/sync.js?v=34"></script>
+  <script src="js/store.js?v=34"></script>
+  <script src="js/db.js?v=34"></script>
+  <script src="js/photos.js?v=34"></script>
+  <script src="js/kosha-forms.js?v=34"></script>
+  <script src="js/mobile.js?v=34"></script>
+  <script src="js/login.js?v=34"></script>
+  <script src="js/onboarding.js?v=34"></script>
+  <script src="js/dashboard.js?v=34"></script>
+  <script src="js/sites.js?v=34"></script>
+  <script src="js/workinput.js?v=34"></script>
+  <script src="js/costs.js?v=34"></script>
+  <script src="js/orders.js?v=34"></script>
+  <script src="js/personnel.js?v=34"></script>
+  <script src="js/materials.js?v=34"></script>
+  <script src="js/safety.js?v=34"></script>
+  <script src="js/kosha-ui.js?v=34"></script>
+  <script src="js/import-lib/fflate.min.js?v=34"></script>
+  <script src="js/pf-templates.js?v=34"></script>
+  <script src="js/form-writer.js?v=34"></script>
+  <script src="js/office-files.js?v=34"></script>
+  <script src="js/documents.js?v=34"></script>
+  <script src="js/approvals.js?v=34"></script>
+  <script src="js/finance-cloud.js?v=34"></script>
+  <script src="js/funds.js?v=34"></script>
+  <script src="js/ledger.js?v=34"></script>
+  <script src="js/cash-demo.js?v=34"></script>
+  <script src="js/team.js?v=34"></script>
+<script src="js/workspace.js?v=34"></script>
+<script src="js/trade-book.js?v=34"></script>
+<script src="js/receipts.js?v=34"></script>
+<script src="js/owner-cash.js?v=34"></script>
+<script src="js/tax.js?v=34"></script>
 <script src="js/import-lib/qrcode.js"></script>
-<script src="js/staff-files.js?v=30"></script>
-<script src="js/registration.js?v=30"></script>
-<script src="js/timesheet.js?v=30"></script>
-  <script src="js/app.js?v=30"></script>
+<script src="js/staff-files.js?v=34"></script>
+<script src="js/registration.js?v=34"></script>
+<script src="js/timesheet.js?v=34"></script>
+  <script src="js/trade-scan.js?v=34"></script>
+<script src="js/app.js?v=34"></script>
 </body>
 
 </html>

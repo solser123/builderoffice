@@ -106,6 +106,27 @@ service cloud.firestore {
         && request.resource.data.address.matches('[가-힣a-zA-Z0-9 (),.-]{0,120}');
     }
 
+    // 공용 빈 양식과 관리자 전용 메일 증빙은 현장 데이터와 분리한다.
+    match /officeFiles/{c}/{kind}/{id} {
+      function valid() {
+        let d=request.resource.data;
+        return id.matches('[a-f0-9]{64}') && kind in ['templates','inbox']
+          && d.keys().hasOnly(['name','category','size','at','date','sender','status'])
+          && d.name is string && d.name.size()>0 && d.name.size()<=160
+          && d.category is string && d.category.size()<=40
+          && d.date is string && d.date.size()<=30
+          && d.sender is string && d.sender.size()<=200
+          && d.size is int && d.size>0 && d.size<=20971520
+          && d.at==request.time && d.status=='pending';
+      }
+      allow read: if (kind=='templates' && isMember(c)) || (kind=='inbox' && isAdmin(c));
+      allow create: if isAdmin(c) && valid();
+      allow update: if kind=='inbox' && isAdmin(c)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['pending','checked','ignored'];
+      allow delete: if isAdmin(c) && kind=='templates';
+    }
+
     match /inviteCodes/{code} {
       allow get: if isSignedIn();
       allow list: if false;

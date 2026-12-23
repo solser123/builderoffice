@@ -345,6 +345,7 @@ var Billings = {
                 '<td class="amount" style="color:var(--accent-success);">' + OrderUtil.money(b.paidAmount) + '</td>' +
                 '<td class="amount" style="color:' + (unpaid > 0 ? 'var(--accent-danger)' : 'var(--text-muted)') + ';">' +
                 OrderUtil.money(unpaid) + '</td>' +
+                '<td>' + (unpaid>0?esc(b.expectedDate||'미정'):'—') + '</td>' +
                 '<td>' + esc(b.paidDate || '-') + '</td>' +
                 '<td>' + OrderUtil.badge(b.status) + '</td>' +
                 '<td><div class="action-btns">' +
@@ -354,7 +355,7 @@ var Billings = {
                 '</div></td></tr>';
         }
         if (!rows) {
-            rows = '<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">💵</div>' +
+            rows = '<tr><td colspan="10"><div class="empty-state"><div class="empty-icon">💵</div>' +
                 '<p>기성 내역이 없습니다</p><button class="btn btn-primary" onclick="Billings.showModal()">첫 기성 청구</button>' +
                 '</div></td></tr>';
         }
@@ -372,7 +373,7 @@ var Billings = {
             list.length + '건</span></div>' +
             '<button class="btn btn-primary" onclick="Billings.showModal()">➕ 기성 청구</button></div>' +
             '<div class="table-container"><table><thead><tr>' +
-            '<th>회차</th><th>현장</th><th>청구일</th><th>청구액</th><th>입금액</th><th>미수금</th><th>입금일</th><th>상태</th><th>작업</th>' +
+            '<th>회차</th><th>현장</th><th>청구일</th><th>청구액</th><th>입금액</th><th>미수금</th><th>입금 예정일</th><th>입금일</th><th>상태</th><th>작업</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     },
 
@@ -437,6 +438,8 @@ var Billings = {
             '<div class="form-group"><label>청구일</label><input type="date" class="form-control" id="blDate" value="' + esc(b.billDate || '') + '"></div>' +
             '<div class="form-group"><label>청구액 (원)</label><input type="number" class="form-control" id="blAmount" value="' + (b.billAmount || '') + '"></div>' +
             '</div>' +
+            '<div class="form-group"><label>원청명 (빈칸은 계약 발주처 사용)</label><input class="form-control" id="blPrime" maxlength="80" value="'+esc(b.primeContractor||'').replace(/"/g,'&quot;')+'"></div>'+
+            Receipts.dateField(b) +
             TradeBook.form(b,true) +
             '<div class="form-group"><label>메모</label><input type="text" class="form-control" id="blMemo" value="' + esc(b.memo || '') + '" placeholder="예: 3월분 기성"></div>' +
             '<div class="payroll-info"><p>📌 청구일을 비워두면 <strong>청구예정</strong>으로 잡힙니다. 입금은 저장 후 💰 버튼으로 등록하세요.</p></div>' +
@@ -491,7 +494,7 @@ var Billings = {
             siteName: ct ? ct.siteName : '',
             round: Number(v('blRound')) || Store.nextBillingRound(contractId),
             progressRate: Number(v('blProgress')) || 0,
-            billDate: v('blDate'),
+            billDate: v('blDate'),expectedDate:v('blExpected'),primeContractor:v('blPrime'),
             billAmount: amount,
             memo: v('blMemo')
         };
@@ -524,6 +527,7 @@ var Billings = {
             '<div class="form-group"><label>입금 누계액 (원)</label><input type="number" class="form-control" id="blPaidAmount" value="' + (b.paidAmount || '') + '"></div>' +
             '</div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+            Receipts.dateField(b) +
             '<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById(\'blPaidAmount\').value=' + (b.billAmount || 0) + '">전액 입금</button>' +
             '</div>' +
             '<div class="payroll-info"><p>📌 <strong>누계액</strong>을 적습니다. 일부만 들어왔으면 그만큼만 적으면 자동으로 <strong>일부입금</strong>으로 잡힙니다.</p></div>' +
@@ -536,7 +540,7 @@ var Billings = {
     savePay: function (id) {
         function v(x) { var el = document.getElementById(x); return el ? el.value.trim() : ''; }
         var paid = Number(v('blPaidAmount')) || 0;
-        Store.updateBilling(id, { paidAmount: paid, paidDate: paid > 0 ? v('blPaidDate') : '' });
+        Store.updateBilling(id, { expectedDate:v("blExpected"), paidAmount: paid, paidDate: paid > 0 ? v('blPaidDate') : '' });
         var b = Store.getBillings().find(function (x) { return x.id === id; });
         App.closeModal(); App.refreshPage();
         App.showToast('입금 등록 완료 — ' + b.status, 'success');

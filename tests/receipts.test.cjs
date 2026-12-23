@@ -1,0 +1,13 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx={};for(let name of ['store','trade-book','receipts'])vm.runInNewContext(fs.readFileSync(__dirname+'/../js/'+name+'.js','utf8'),ctx);
+const store=vm.runInNewContext('Store',ctx);
+const b={siteName:'동부',contractId:'c',billAmount:100,billDate:'2026-12-01',expectedDate:'2026-12-23'};
+const bills=[b,{...b,paidAmount:40},{...b,primeContractor:'별도',expectedDate:''},{...b,siteName:'서부',expectedDate:'2026-12-10'},{...b,paidAmount:110},{...b,billDate:''}];
+const r=ctx.Receipts.build(bills,[{id:'c',client:'가상'}],'2026-12-20');
+assert.equal(r.sites.length,2);assert.equal(r.groups.length,3);
+assert.equal(r.total.bill,500);assert.equal(r.total.paid,150);
+assert.equal(r.total.due,360);assert.equal(r.total.nextAmount,160);
+assert.equal(r.total.late,100);assert.equal(r.total.unknown,100);
+assert.equal(r.total.extra,10);assert.equal(r.planned,100);
+assert.equal(bills.map(store.billingBalance).reduce((a,b)=>a+b,0),r.total.due);
+console.log('현장·원청·예정일·부분입금·초과입금·미청구 검사 통과');

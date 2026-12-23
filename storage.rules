@@ -30,6 +30,17 @@ service firebase.storage {
       allow update, list: if false;
     }
 
+    match /officeFiles/{c}/{kind}/{id} {
+      allow get: if request.auth != null && (
+        (kind=='templates' && role(c) in ['owner','admin','siteManager','worker','partner']) ||
+        (kind=='inbox' && role(c) in ['owner','admin']));
+      allow create: if request.auth!=null && role(c) in ['owner','admin']
+        && kind in ['templates','inbox'] && id.matches('[a-f0-9]{64}')
+        && resource==null && request.resource.size>0 && request.resource.size<=20971520
+        && request.resource.contentType=='application/octet-stream';
+      allow delete: if request.auth!=null && kind=='templates' && role(c) in ['owner','admin'];
+    }
+
     // 기존 사진 경로
     match /companies/{companyId}/{allPaths=**} {
 

@@ -48,3 +48,19 @@ body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:bloc
 }
 
 .site-expense{padding:12px;margin:8px 0;border:1px solid #d6e8ef;border-radius:9px}.site-expense summary{color:#125491}#expensesReport h3{break-after:avoid}
+
+#receiptsButton{background:#edf7ff;border:1px solid #beddf8;text-align:left;font:inherit;cursor:pointer}
+#receiptsButton>*{display:block}#receiptsButton strong{color:#075caf}
+#receiptsButton:hover,#receiptsButton[aria-expanded=true]{background:#dcedff;border-color:#2976bd}
+#receiptsReport{margin-top:14px;outline:none;max-width:100%;min-width:0}
+#receiptsReport table{border-collapse:collapse;font-size:13px}
+#receiptsReport th{background:#e3f1fb;text-align:right}
+#receiptsReport td:first-child,#receiptsReport th:first-child{text-align:left}
+#receiptsReport h3{margin-top:20px}
+#receiptsReport tbody tr:hover{background:#eff9ff}
+
+.file-entry{padding:12px 0;border-top:1px solid #d6e6f1;margin:0}.file-entry span{flex:1 1 270px;overflow-wrap:anywhere}.file-entry b{color:#096c66}#library details{margin-bottom:16px}#library .bo-row{min-width:0}#library input{min-width:0}
+
+#pfWriter{scroll-margin-top:100px}#pfWriter form{padding:16px 0}#pfWriter h4{margin:16px 0 6px}.pf-grid,.pf-item{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;margin-bottom:12px}.pf-item{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));align-items:end;background:#f2f8ff;padding:10px;border-radius:10px}#pfWriter label{min-width:0}#pfWriter input{width:100%}#pfWriter label:has(textarea){grid-column:1/-1}#pfWriter textarea{height:90px}
+
+.trade-line{border-top:1px solid #dce8ef;padding:14px 0;overflow-wrap:anywhere}.trade-line .bo-row{margin:6px 0;align-items:end}#tradePanel summary{cursor:pointer;color:#125397;padding:12px 0}#tradePanel small{color:#475569}#tradePanel label:has([type=checkbox]){flex-direction:row}

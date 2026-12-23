@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict'),{initializeApp}=require('firebase/app'),f=require('firebase/firestore'),s=require('firebase/storage');
+const {processMail,uploader}=require('../mail-collector/collect.cjs');
+const projectId='demo-builderoffice',c='forms'+Date.now(),all={};
+f.setLogLevel('silent');
+async function client(role){
+    const app=initializeApp({projectId,storageBucket:projectId+'.appspot.com'},role);
+    const store=f.getFirestore(app),bucket=s.getStorage(app),opt={mockUserToken:{sub:role}};
+    f.connectFirestoreEmulator(store,'127.0.0.1',18767,opt);
+    s.connectStorageEmulator(bucket,'127.0.0.1',19199,opt);
+    const url='http://127.0.0.1:18767/v1/projects/'+projectId+'/databases/(default)/documents/companies/'+(role==='other'?c+'2':c)+'/members/'+role;
+    assert((await fetch(url,{method:'PATCH',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:JSON.stringify({fields:{role:{stringValue:role==='other'?'admin':role}}})})).ok);
+    all[role]={store,bucket};
+}
+const raw=subject=>Buffer.from(['From: demo@example.org','Subject: =?UTF-8?B?'+Buffer.from(subject).toString('base64')+'?=','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary=test','','--test','Content-Type: application/pdf','Content-Disposition: attachment; filename="bill.pdf"','Content-Transfer-Encoding: base64','',Buffer.from('%PDF-1.4 '+subject).toString('base64'),'--test--',''].join('\r\n'));
+const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].includes(e.code));
+(async()=>{
+    for(const role of ['admin','worker','other'])await client(role);
+    const store=all.admin.store,bucket=all.admin.bucket,save=uploader(store,bucket,c);
+    for(const subject of ['전자세금계산서','거래 명세표']){
+        assert.equal(await processMail(raw(subject),save),1);
+        assert.equal(await processMail(raw(subject),save),0);
+    }
+    assert.equal(await processMail(raw('일반 안내'),save),0);
+    const root='officeFiles/'+c+'/inbox',snap=await f.getDocsFromServer(f.collection(store,root));
+    assert.equal(snap.size,2);
+    const item=snap.docs[0],key=root+'/'+item.id;
+    await f.updateDoc(item.ref,{status:'checked'});
+    for(const u of [all.worker,all.other]){
+        await deny(f.getDocFromServer(f.doc(u.store,key)));await deny(s.getBytes(s.ref(u.bucket,key)));
+    }
+    const form='officeFiles/'+c+'/templates/'+item.id;
+    await f.setDoc(f.doc(store,form),{...item.data(),sender:'',at:f.serverTimestamp()});
+    await s.uploadBytes(s.ref(bucket,form),Buffer.from('sample'),{contentType:'application/octet-stream'});
+    assert((await f.getDocFromServer(f.doc(all.worker.store,form))).exists());
+    assert.equal(Buffer.from(await s.getBytes(s.ref(all.worker.bucket,form))).toString(),'sample');
+    await deny(f.deleteDoc(f.doc(all.worker.store,form)));
+    await deny(s.getBytes(s.ref(all.other.bucket,form)));
+    await s.deleteObject(s.ref(bucket,form));await f.deleteDoc(f.doc(store,form));
+    console.log('자동 분류·중복·일반메일 제외·검토·양식 다운로드·권한 검사 통과');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>Promise.all(Object.values(all).map(x=>f.terminate(x.store))));
