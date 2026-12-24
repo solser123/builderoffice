@@ -40,7 +40,9 @@ var TradeScan={
                 if(wb.Workbook?.Sheets?.[i]?.Hidden)continue;
                 const sheet=wb.Sheets[key];
                 if(sheet['!fullref']){add(key,'','5000행 초과 · 직접 확인');continue}
-                const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,blankrows:false});
+                const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,blankrows:true});
+                const jobs=Ops.productionRows(rows);
+                if(jobs){add(key,'','',jobs);continue}
                 add(key,rows.map(r=>r.map(c=>c instanceof Date?[c.getFullYear(),String(c.getMonth()+1).padStart(2,'0'),String(c.getDate()).padStart(2,'0')].join('-'):c).join(' ').replace(/(\d) +(?=\d)/g,'$1|')).join('\n'));
             }
             return;
@@ -78,21 +80,28 @@ var TradeScan={
         }finally{await worker?.terminate();await pdf.destroy()}
     },
     mount(content,old){
-        if(!App.isAdminUser()||!['templates','billings','costs','estimates','documents','cash'].includes(App.currentPage))return;
-        if(old&&old.owner===App.currentUser&&old.page===App.currentPage){
+        if(!App.isAdminUser()||!['operations','templates','billings','costs','estimates','documents','cash'].includes(App.currentPage))return;
+        if(old&&old.owner===App.currentUser&&old.company===App.currentUser.companyId&&old.page===App.currentPage){
             content.prepend(old);this.draw(old);return;
         }
-        const box=document.createElement('section');
+        if(this.panel?.owner===App.currentUser&&this.panel.company===App.currentUser.companyId){content.prepend(this.panel);this.draw(this.panel);return;}
+        const box=document.createElement('section');this.panel=box;box.company=App.currentUser.companyId;
         box.className='bo-sheet';box.id='tradePanel';box.rowsData=[];box.owner=App.currentUser;box.page=App.currentPage;
-        box.innerHTML='<h3>청구·지출 자동 인식</h3><p>거래명세서 · 기성청구서 · 견적서　PDF, Excel 여러 파일 선택 가능</p>'+
-            '<div class="bo-row"><input aria-label="거래 서류 선택" id="tradeFiles" type="file" multiple accept=".pdf,.xlsx,.xls"><label><input type="checkbox">스캔 PDF 문자 인식</label><button class="btn btn-secondary">목록 비우기</button></div>'+
-            '<small>이 화면에서 선택한 서류만 집계합니다. 원본은 서버에 저장되지 않습니다. 화면 이동 전 필요한 항목을 등록하세요.</small>'+
+        box.innerHTML='<div class="bo-drop"><h3>청구·지출 자동 인식</h3><p>거래명세서 · 기성청구서 · 견적서 · 제작 납품 관리대장　PDF, Excel 파일을 이곳에 끌어 놓거나 선택하세요.</p>'+
+            '<div class="bo-row"><input aria-label="거래 서류 선택" id="tradeFiles" type="file" multiple accept=".pdf,.xlsx,.xls"><label><input type="checkbox">스캔 PDF 문자 인식</label><button class="btn btn-secondary">목록 비우기</button><button class="btn btn-secondary" onclick="Ops.keep()">검토함에 저장</button></div></div>'+
+            '<small>이 탭에서 선택한 서류만 집계합니다. 원본은 서버에 저장되지 않습니다. 미저장 목록은 새로고침 시 사라집니다. 검토함은 제작·납품에서 다시 열 수 있습니다.</small>'+
             '<p id="tradeStatus" role="status"></p><div id="tradeTotals"></div><div id="tradeReview"></div>';
         content.prepend(box);
         const input=box.querySelector('#tradeFiles'),status=box.querySelector('p[role]'),clear=box.querySelector('button');
         clear.onclick=()=>{box.rowsData=[];status.textContent='';this.draw(box)};
-        input.onchange=async()=>{
-            const files=Array.from(input.files),ocr=box.querySelector('[type=checkbox]').checked;
+        const zone=box.querySelector('.bo-drop');
+        box.ondragover=e=>{e.preventDefault();zone.classList.add('over')};
+        box.ondragleave=e=>{if(!box.contains(e.relatedTarget))zone.classList.remove('over')};
+        box.ondrop=e=>{e.preventDefault();zone.classList.remove('over');if(!input.disabled)load(Array.from(e.dataTransfer.files))};
+        input.onchange=()=>load(Array.from(input.files));
+        const load=async files=>{
+            if(input.disabled||!files.length)return;
+            const ocr=box.querySelector('[type=checkbox]').checked;
             input.disabled=clear.disabled=true;
             const issues=[];
             try{
@@ -100,15 +109,18 @@ var TradeScan={
                     status.textContent=file.name+' 읽는 중…';
                     const batch=[];
                     try{
-                        await this.read(file,(page,raw,note)=>{
-                            const row=this.parse(raw);
+                        await this.read(file,(page,raw,note,jobs)=>{
+                            const row=this.parse(raw);if(jobs)row.jobs=jobs;
                             if(note)row.type='검토';
-                            batch.push({...row,page,file:file.name,note});
+                            batch.push({...row,page,file:file.name,note,sourceFile:file});
                             status.textContent=file.name+' · '+page+' 확인 중…';
-                        },ocr,()=>box.isConnected);
-                        box.rowsData.push(...batch);
+                        },ocr,()=>this.panel===box);
+                        for(const row of batch){
+                            const prior=box.rowsData.find(x=>!x.sourceFile&&x.file===row.file&&x.page===row.page&&x.amount===row.amount&&x.date===row.date&&x.vendor===row.vendor&&x.name===row.name);
+                            if(prior)prior.sourceFile=file;else box.rowsData.push(row);
+                        }
                     }catch(e){issues.push(file.name+' 읽기 실패 · 파일 형식, 크기(50MB), 암호를 확인하세요.')}
-                    if(!box.isConnected)return;
+                    if(this.panel!==box)return;
                 }
                 status.textContent=box.rowsData.length+'쪽·시트 확인　'+issues.join(' / ');
                 this.draw(box);
@@ -127,12 +139,29 @@ var TradeScan={
         const amount=n=>n?n.toLocaleString('ko-KR')+'원':'자료 없음';
         let count=0;
         for(const r of box.rowsData){
+            if(r.jobs){
+                const group=document.createElement('details');group.open=true;
+                const heading=document.createElement('summary');heading.textContent=r.file+' · '+r.page+' 제작대장 '+r.jobs.length+'건 / 주문번호와 단위를 검토해 등록하세요. 납품 상태는 비고에만 반영됩니다.';
+                group.append(heading);
+                for(const j of r.jobs){
+                    const row=document.createElement('div');row.className='trade-line';
+                    row.textContent=[j.row+'행',j.start||'접수일 확인',j.vendor||'거래처 확인',j.title||j.drawing,j.qty||'수량 확인',j.note].join(' · ')+' ';
+                    const btn=document.createElement('button');btn.className='btn btn-secondary';btn.textContent='주문 작성';btn.onclick=()=>Ops.importJob(j);
+                    row.append(btn);group.append(row);
+                }
+                review.append(group);continue;
+            }
             const line=document.createElement('div');
             line.className='trade-line';
             const title=document.createElement('strong');
             title.textContent=[r.file,r.page,r.kind,r.name,r.note].filter(Boolean).join(' · ');
             line.append(title);
-            const key=[r.date,r.vendor.replace(/\s/g,''),r.amount,r.type].join('|');
+            if(r.sourceFile&&/\.pdf$/i.test(r.file)){
+                const open=document.createElement('button');open.className='btn btn-secondary';open.textContent='원본 '+r.page;
+                open.onclick=()=>{const url=URL.createObjectURL(r.sourceFile);window.open(url+'#page='+parseInt(r.page),'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),120000)};
+                line.append(' ',open);
+            }
+            const key=[r.date,r.vendor.replace(/\s/g,''),r.amount,r.type,r.name.replace(/\s/g,'')].join('|');
             const valid=r.date&&Number.isSafeInteger(r.amount)&&r.amount>0&&r.type!=='검토';
             const posted=r.type==='청구'?bills.some(b=>b.billDate===r.date&&+b.billAmount===r.amount):
                 r.type==='지출'&&costs.some(c=>c.date===r.date&&+c.amount===r.amount);
@@ -145,9 +174,19 @@ var TradeScan={
                 groups.get(group)[r.type]+=r.amount;
             }
             const info=document.createElement('div');
-            info.textContent=[r.evidence,'부가세 '+r.vat,duplicate?'중복 의심 · 제외':!valid?'집계 제외':'',posted?'장부에 같은 날짜·금액 있음':''].filter(Boolean).join('　');
+            const linked=Ops.state&&Ops.user===App.currentUser&&Ops.state.jobs.some(j=>OperationBook.active(j).some(e=>e.kind==='명세서'&&OperationBook.fingerprint(Ops.state,e)===OperationBook.fingerprint(Ops.state,r)));
+            info.textContent=[linked?'주문 연결됨 · 재등록 주의':'',r.evidence,'부가세 '+r.vat,duplicate?'중복 의심 · 제외':!valid?'집계 제외':'',posted?'장부에 같은 날짜·금액 있음':''].filter(Boolean).join('　');
             line.append(info);
             const fields=document.createElement('div');fields.className='bo-row';line.append(fields);
+            if(duplicate){
+                const toggle=document.createElement('button');toggle.className='btn btn-secondary';
+                toggle.textContent='별도 거래 구분번호 입력';
+                toggle.onclick=()=>{
+                    const number=prompt('원본을 확인한 뒤 다른 거래인 경우에만 송장 또는 발주 번호를 입력하세요.');
+                    if(number?.trim()){r.name=[r.name,number.trim()].join(' · ');this.draw(box)}
+                };
+                fields.append(toggle);
+            }
             for(const [k,label,type] of [['type','구분','select'],['date','문서일','date'],['vendor','거래처','text'],['amount','문서 금액(원)','number']]){
                 const l=document.createElement('label');l.textContent=label;
                 const el=document.createElement(type==='select'?'select':'input');
@@ -157,7 +196,11 @@ var TradeScan={
                 el.onchange=()=>{r[k]=k==='amount'?Number(el.value):el.value.trim();this.draw(box)};
                 l.append(el);fields.append(l);
             }
-            if(included&&r.type!=='견적'){
+            if(included&&!linked&&r.type==='청구'){
+                const reviewBtn=document.createElement('button');reviewBtn.className='btn btn-secondary';reviewBtn.textContent='주문에 연결';
+                reviewBtn.onclick=()=>Ops.attach(r);fields.append(reviewBtn);
+            }
+            if(included&&!linked&&r.type!=='견적'){
                 const btn=document.createElement('button');btn.className='btn btn-primary';
                 btn.textContent=r.type==='청구'?'기성청구 작성':'비용 작성';
                 btn.onclick=()=>{
@@ -193,7 +236,7 @@ var TradeScan={
             p.textContent=key+'　청구 '+amount(g.청구)+'　지출 '+amount(g.지출)+'　견적 '+amount(g.견적);
             output.append(p);
         }
-        if(!groups.size)output.textContent='집계 가능한 금액이 없습니다. 미집계 내역을 확인하세요.';
+        if(!groups.size&&!box.rowsData.some(r=>r.jobs))output.textContent='집계 가능한 금액이 없습니다. 미집계 내역을 확인하세요.';
         totals.append(output);
         const note=document.createElement('small');
         note.textContent='문서일 기준 예상액 · 입출금 실적과 다릅니다. 견적은 별도입니다. 명세서와 기성청구서가 같은 거래면 하나를 검토로 변경하세요. 저장 전 부가세 포함 총액과 거래 방향을 확인하세요.';

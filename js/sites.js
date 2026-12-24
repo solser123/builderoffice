@@ -59,7 +59,7 @@ var Sites = {
 
         var hqNote = t.hqSpent > 0
             ? '<p>📌 위 표에는 <strong>본사 비용 ' + Store.formatCurrency(t.hqSpent) +
-              '</strong>이 빠져 있습니다. 본사까지 포함한 실제 손익은 <strong style="color:' +
+              '</strong>이 빠져 있습니다. 본사까지 포함한 입금액과 등록 비용의 차액은 <strong style="color:' +
               (t.profit >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)') + ';">' +
               Store.formatCurrency(t.profit) + '</strong>입니다.</p>'
             : '';
@@ -72,10 +72,10 @@ var Sites = {
             '<button class="btn btn-secondary btn-sm" onclick="App.navigate(\'costs\')">💰 비용 관리</button>' +
             '</div></div>' +
             '<div class="table-container"><table><thead><tr>' +
-            '<th>현장</th><th>계약금액</th><th>기성 청구</th><th>입금</th><th>미수금</th><th>지출</th><th>손익</th>' +
+            '<th>현장</th><th>계약금액</th><th>기성 청구</th><th>입금</th><th>미수금</th><th>지출</th><th>입금 − 비용</th>' +
             '</tr></thead><tbody>' + rows + footer + '</tbody></table></div>' +
             '<div class="payroll-info">' + hqNote +
-            '<p style="color:var(--text-muted);">손익 = 입금 − 지출 (아직 청구 안 한 금액은 빠져 있습니다)</p></div>' +
+            '<p style="color:var(--text-muted);">입금 − 등록 비용에는 미지급 비용도 포함됩니다. 예상이익은 제작·납품 대장에서 확인하세요.</p></div>' +
             '</div>';
     },
 
@@ -210,14 +210,14 @@ var Sites = {
         var sid = site.id;
         var isAdmin = App.isAdminUser && App.isAdminUser();
 
-        function by(arr) { return arr.filter(function (x) { return x.siteName === name; }); }
+        function by(arr) { return arr.filter(function (x) { return x.siteId ? x.siteId === sid : x.siteName === name; }); }
         var estimates = by(Store.getEstimates());
         var contracts = by(Store.getContracts());
         var billings = by(Store.getBillings());
         var costs = by(Store.getCosts()).map(function (c) { return Store.normalizeCost(c); });
         var works = by(Store.getWorkInputs());
         var kosha = by(Store._get('builderoffice_koshaRecords') || []);
-        var fin = Store.getSiteFinance(name);
+        var fin = Store.getSiteFinance(name,sid);
         var firstContract = contracts.length ? contracts[0].id : '';
 
         // ── 수지 요약 (대표·관리자) ──
@@ -234,7 +234,7 @@ var Sites = {
                 m('기성 청구', f(fin.billed), null, fin.billRate + '% · 입금 ' + f(fin.received)) +
                 m('미수금', f(fin.receivable), fin.receivable > 0 ? 'var(--accent-danger)' : 'var(--text-muted)', '받을 돈') +
                 m('지출', f(fin.spent), null, (fin.unpaidCost > 0 ? '미지급 ' + f(fin.unpaidCost) : '')) +
-                m('손익', f(fin.profit), pc, '입금 − 지출') +
+                m('입금 − 비용', f(fin.profit), pc, '미지급 비용 포함') +
                 '</div>';
         }
 

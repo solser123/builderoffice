@@ -171,6 +171,21 @@ service cloud.firestore {
     }
 
     // 전사 경리 계획은 현장 데이터의 포괄 권한과 분리한다.
+    // 공사·제작 원가와 명세서 검토 기록. 기존 현장 공유 컬렉션과 분리.
+    match /operationBooks/{c}/registers/main {
+      function validBook() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['revision','editor','updatedAt','payload'])
+          && d.editor == request.auth.uid && d.updatedAt == request.time
+          && d.revision is int && d.payload is string
+          && d.payload.size() > 0 && d.payload.size() <= 740000;
+      }
+      allow get: if isAdmin(c);
+      allow create: if isAdmin(c) && validBook() && request.resource.data.revision == 1;
+      allow update: if isAdmin(c) && validBook() && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+
     match /financeCompanies/{companyId}/plans/{digest} {
       function validPlan() {
         let d = request.resource.data;

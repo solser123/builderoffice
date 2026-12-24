@@ -185,7 +185,7 @@ var Dashboard = {
 
         var cf = Store.getCashFlow();
         var fin = Store.getAllSiteFinance();
-        var forecast=OwnerCash.render();
+        var forecast=OwnerCash.render()+Ops.home();
         var f = Store.formatCurrency;
         var posColor = cf.netPosition >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
         var netColor = cf.netThisMonth >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
@@ -227,7 +227,7 @@ var Dashboard = {
               '<h3>🏗️ 현장별 수지</h3>' +
               '<button class="btn btn-secondary btn-sm" onclick="App.navigate(\'sites\')">전체 보기 →</button></div>' +
               '<div class="table-container"><table><thead><tr>' +
-              '<th>현장</th><th>계약</th><th>입금</th><th>미수금</th><th>지출</th><th>손익</th>' +
+              '<th>현장</th><th>계약</th><th>입금</th><th>미수금</th><th>지출</th><th>입금 − 비용</th>' +
               '</tr></thead><tbody>' + siteRows + '</tbody></table></div></div>'
             : '';
 
@@ -249,7 +249,7 @@ var Dashboard = {
             card('계약 총액', f(cf.contractAmount), 'var(--text-primary)', cf.siteCount + '개 현장') +
             card('기성 청구 누계', f(cf.billed), 'var(--text-primary)', '입금 ' + f(cf.received)) +
             card('총 지출', f(cf.totalSpent), 'var(--text-primary)', '본사 ' + f(cf.hqSpent)) +
-            card('현재 손익', f(cf.profit), cf.profit >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)', '입금 − 전체지출') +
+            card('입금 − 등록 비용', f(cf.profit), cf.profit >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)', '입금 − 전체지출') +
             '</div>' +
             siteTable +
             '</div>';

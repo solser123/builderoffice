@@ -53,7 +53,23 @@ const Store = {
         return this._get(this.KEYS.COSTS);
     },
 
+    // 과거 문서는 현장명이 유일할 때만 연결한다.
+    tagSite(record,old) {
+        if (!Object.prototype.hasOwnProperty.call(record,'siteName')) return;
+        if(old?.siteId&&old.siteName===record.siteName){
+            record.siteId=old.siteId;
+            record.siteName=this.getSites().find(s=>s.id===old.siteId)?.name||record.siteName;
+            return;
+        }
+        const matches=this.getSites().filter(s=>s.name===record.siteName);
+        record.siteId=matches.length===1?matches[0].id:'';
+    },
+    paymentRows(b) {
+        if(Array.isArray(b.payments)&&b.payments.reduce((s,p)=>s+p.amount,0)===Number(b.paidAmount))return b.payments;
+        return Number(b.paidAmount)?[{date:b.paidDate||'',amount:Number(b.paidAmount)}]:[];
+    },
     addCost(cost) {
+        this.tagSite(cost);
         var costs = this.getCosts();
         cost.id = this._generateId();
         cost.createdAt = new Date().toISOString();
@@ -63,9 +79,11 @@ const Store = {
     },
 
     updateCost(id, updates) {
+
         var costs = this.getCosts();
         var idx = costs.findIndex(function (c) { return c.id === id; });
         if (idx !== -1) {
+            this.tagSite(updates,costs[idx]);
             Object.assign(costs[idx], updates);
             this._set(this.KEYS.COSTS, costs);
             return costs[idx];
@@ -1007,6 +1025,7 @@ const Store = {
     // --- 견적 ---
     getEstimates() { return this._get(this.KEYS.ESTIMATES); },
     addEstimate(e) {
+        this.tagSite(e);
         var arr = this.getEstimates();
         e.id = this._generateId();
         e.createdAt = new Date().toISOString();
@@ -1016,9 +1035,11 @@ const Store = {
         return e;
     },
     updateEstimate(id, u) {
+
         var arr = this.getEstimates();
         var i = arr.findIndex(function (x) { return x.id === id; });
         if (i === -1) return null;
+        this.tagSite(u,arr[i]);
         Object.assign(arr[i], u);
         this._set(this.KEYS.ESTIMATES, arr);
         return arr[i];
@@ -1030,6 +1051,7 @@ const Store = {
     // --- 계약 ---
     getContracts() { return this._get(this.KEYS.CONTRACTS); },
     addContract(c) {
+        this.tagSite(c);
         var arr = this.getContracts();
         c.id = this._generateId();
         c.createdAt = new Date().toISOString();
@@ -1039,9 +1061,11 @@ const Store = {
         return c;
     },
     updateContract(id, u) {
+
         var arr = this.getContracts();
         var i = arr.findIndex(function (x) { return x.id === id; });
         if (i === -1) return null;
+        this.tagSite(u,arr[i]);
         Object.assign(arr[i], u);
         this._set(this.KEYS.CONTRACTS, arr);
         return arr[i];
@@ -1054,6 +1078,7 @@ const Store = {
     billingBalance(b) { return b.billDate ? Math.max(0,(Number(b.billAmount)||0)-(Number(b.paidAmount)||0)) : 0; },
     getBillings() { return this._get(this.KEYS.BILLINGS); },
     addBilling(b) {
+        this.tagSite(b);
         var arr = this.getBillings();
         b.id = this._generateId();
         b.createdAt = new Date().toISOString();
@@ -1065,9 +1090,11 @@ const Store = {
         return b;
     },
     updateBilling(id, u) {
+
         var arr = this.getBillings();
         var i = arr.findIndex(function (x) { return x.id === id; });
         if (i === -1) return null;
+        this.tagSite(u,arr[i]);
         Object.assign(arr[i], u);
         arr[i].status = this.billingStatus(arr[i]);
         this._set(this.KEYS.BILLINGS, arr);
@@ -1099,11 +1126,14 @@ const Store = {
      * 현장별 수지 현황 — 대표가 한눈에 보는 핵심 지표.
      * 계약액 대비 얼마나 청구했고, 얼마가 들어왔고, 얼마를 썼고, 남는지.
      */
-    getSiteFinance(siteName) {
-        var contracts = this.getContracts().filter(function (c) { return c.siteName === siteName; });
-        var billings = this.getBillings().filter(function (b) { return b.siteName === siteName; });
-        var costs = this.getCosts().filter(function (c) { return c.siteName === siteName; });
-        var estimates = this.getEstimates().filter(function (e) { return e.siteName === siteName; });
+    getSiteFinance(siteName,siteId) {
+        const matches=this.getSites().filter(x=>x.name===siteName);
+        const target=siteId||(matches.length===1?matches[0].id:'');
+        const belongs=x=>x.siteId?x.siteId===target:x.siteName===siteName&&matches.length<=1;
+        var contracts = this.getContracts().filter(belongs);
+        var billings = this.getBillings().filter(belongs);
+        var costs = this.getCosts().filter(belongs);
+        var estimates = this.getEstimates().filter(belongs);
         var self = this;
 
         function sum(arr, f) {
@@ -1143,7 +1173,7 @@ const Store = {
         var sites = this.getSites();
         var rows = [];
         for (var i = 0; i < sites.length; i++) {
-            var f = this.getSiteFinance(sites[i].name);
+            var f = this.getSiteFinance(sites[i].name,sites[i].id);
             f.status = sites[i].status;
             f.client = sites[i].client;
             f.siteId = sites[i].id;
@@ -1164,7 +1194,8 @@ const Store = {
             total.unpaidCost += rows[j].unpaidCost;
         }
         total.hqSpent = hqSpent;
-        total.spentWithHq = total.spent + hqSpent;
+        total.spentWithHq = this.getCosts().reduce((sum,c)=>sum+(Number(c.amount)||0),0);
+        total.unassigned = total.spentWithHq-total.spent-hqSpent;
         total.profit = total.received - total.spentWithHq;
 
         return { rows: rows, total: total };
@@ -1209,9 +1240,7 @@ const Store = {
         var payable = toPay + held;                               // 나갈 돈 합계
 
         // ── 이번 달 실제 현금 이동 ──
-        var inThisMonth = sum(billings.filter(function (b) {
-            return b.paidDate && b.paidDate.indexOf(prefix) === 0;
-        }), function (b) { return b.paidAmount; });
+        var inThisMonth = sum(billings.flatMap(b=>this.paymentRows(b)).filter(p=>typeof p.date==="string"&&p.date.startsWith(prefix)),p=>p.amount);
         var outThisMonth = sum(costs.filter(function (c) {
             return c.paymentStatus === '지급완료' && c.paidDate && c.paidDate.indexOf(prefix) === 0;
         }), function (c) { return c.amount; });

@@ -16,6 +16,16 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
 (async()=>{
     for(const role of ['admin','worker','other'])await client(role);
     const store=all.admin.store,bucket=all.admin.bucket,save=uploader(store,bucket,c);
+    const book=db=>f.doc(db,'operationBooks',c,'registers','main');
+    const version=revision=>({revision,editor:'admin',updatedAt:f.serverTimestamp(),payload:'{}'});
+    await f.setDoc(book(store),version(1));
+    await deny(f.getDocFromServer(book(all.worker.store)));
+    await deny(f.getDocFromServer(book(all.other.store)));
+    await deny(f.setDoc(book(all.worker.store),{...version(2),editor:'worker'}));
+    await deny(f.setDoc(book(store),version(1)));
+    await f.setDoc(book(store),version(2));
+    assert.equal((await f.getDocFromServer(book(store))).data().revision,2);
+    await deny(f.deleteDoc(book(store)));
     for(const subject of ['전자세금계산서','거래 명세표']){
         assert.equal(await processMail(raw(subject),save),1);
         assert.equal(await processMail(raw(subject),save),0);

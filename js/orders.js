@@ -339,7 +339,7 @@ var Billings = {
             var unpaid = (Number(b.billAmount) || 0) - (Number(b.paidAmount) || 0);
             rows += '<tr>' +
                 '<td style="font-weight:700;text-align:center;">' + (b.round || '-') + '회</td>' +
-                '<td>' + esc(b.siteName || '-') + '</td>' +
+                '<td>' + esc(b.siteName || '-') + (b.jobId?'<br><small>주문 연결 · '+esc(b.primeContractor||'')+'</small>':'') + '</td>' +
                 '<td>' + esc(b.billDate || '<span style="color:var(--text-muted);">미청구</span>') + '</td>' +
                 '<td class="amount">' + OrderUtil.money(b.billAmount) + '</td>' +
                 '<td class="amount" style="color:var(--accent-success);">' + OrderUtil.money(b.paidAmount) + '</td>' +
@@ -439,7 +439,7 @@ var Billings = {
             '<div class="form-group"><label>청구액 (원)</label><input type="number" class="form-control" id="blAmount" value="' + (b.billAmount || '') + '"></div>' +
             '</div>' +
             '<div class="form-group"><label>원청명 (빈칸은 계약 발주처 사용)</label><input class="form-control" id="blPrime" maxlength="80" value="'+esc(b.primeContractor||'').replace(/"/g,'&quot;')+'"></div>'+
-            Receipts.dateField(b) +
+            Ops.billingFields(b) + Receipts.dateField(b) +
             TradeBook.form(b,true) +
             '<div class="form-group"><label>메모</label><input type="text" class="form-control" id="blMemo" value="' + esc(b.memo || '') + '" placeholder="예: 3월분 기성"></div>' +
             '<div class="payroll-info"><p>📌 청구일을 비워두면 <strong>청구예정</strong>으로 잡힙니다. 입금은 저장 후 💰 버튼으로 등록하세요.</p></div>' +
@@ -491,7 +491,7 @@ var Billings = {
 
         var d = {
             contractId: contractId,
-            siteName: ct ? ct.siteName : '',
+            siteName: ct ? (Store.getSites().find(site=>site.id===ct.siteId)?.name||ct.siteName) : '',
             round: Number(v('blRound')) || Store.nextBillingRound(contractId),
             progressRate: Number(v('blProgress')) || 0,
             billDate: v('blDate'),expectedDate:v('blExpected'),primeContractor:v('blPrime'),
@@ -499,7 +499,7 @@ var Billings = {
             memo: v('blMemo')
         };
 
-        if (!TradeBook.read(d,amount)) return;
+        if (!TradeBook.read(d,amount)||!Ops.linkBilling(d,id)) return;
         if (id) Store.updateBilling(id, d);
         else { d.paidAmount = 0; Store.addBilling(d); }
 
@@ -527,7 +527,7 @@ var Billings = {
             '<div class="form-group"><label>입금 누계액 (원)</label><input type="number" class="form-control" id="blPaidAmount" value="' + (b.paidAmount || '') + '"></div>' +
             '</div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
-            Receipts.dateField(b) +
+            Receipts.dateField(b) + Store.paymentRows(b).map(p=>'<small>'+esc(p.date||'일자 미상')+' · '+OrderUtil.money(p.amount)+'</small>').join('') +
             '<button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById(\'blPaidAmount\').value=' + (b.billAmount || 0) + '">전액 입금</button>' +
             '</div>' +
             '<div class="payroll-info"><p>📌 <strong>누계액</strong>을 적습니다. 일부만 들어왔으면 그만큼만 적으면 자동으로 <strong>일부입금</strong>으로 잡힙니다.</p></div>' +
@@ -540,13 +540,24 @@ var Billings = {
     savePay: function (id) {
         function v(x) { var el = document.getElementById(x); return el ? el.value.trim() : ''; }
         var paid = Number(v('blPaidAmount')) || 0;
-        Store.updateBilling(id, { expectedDate:v("blExpected"), paidAmount: paid, paidDate: paid > 0 ? v('blPaidDate') : '' });
+        const prev=Store.getBillings().find(x=>x.id===id), date=v('blPaidDate');
+        if(!prev||!Number.isSafeInteger(paid)||paid<0||paid&&!TradeBook.dateOK(date))return alert('입금일과 누계액을 확인하세요.');
+        const payments=Store.paymentRows(prev).slice(),delta=paid-(Number(prev.paidAmount)||0);
+        if(delta<0&&!confirm('누계가 줄었습니다. 선택한 날짜에 정정 차액을 기록할까요?'))return;
+        if(delta)payments.push({date,amount:delta});
+        else if(paid&&date!==prev.paidDate){
+            if(!confirm('마지막 입금 기록의 날짜를 변경할까요?'))return;
+            payments[payments.length-1]={...payments.at(-1),date};
+        }
+        Store.updateBilling(id, { expectedDate:v("blExpected"), paidAmount: paid, paidDate: paid > 0 ? date : '',payments });
         var b = Store.getBillings().find(function (x) { return x.id === id; });
         App.closeModal(); App.refreshPage();
         App.showToast('입금 등록 완료 — ' + b.status, 'success');
     },
 
     remove: function (id) {
+        const linked=Store.getBillings().find(x=>x.id===id);
+        if(linked?.jobId&&(!Ops.state||Ops.user!==App.currentUser||OperationBook.locked(Ops.state,linked.billDate)))return alert('제작·납품 대장과 마감 여부를 먼저 확인하세요.');
         if (!confirm('이 기성 내역을 삭제하시겠습니까?')) return;
         Store.deleteBilling(id); App.refreshPage();
         App.showToast('기성이 삭제되었습니다.', 'info');
