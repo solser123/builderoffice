@@ -200,6 +200,7 @@ var App = {
     },
 
     renderPage: function () {
+        if(typeof OfficeFiles!=='undefined')OfficeFiles.stop();
         // 현장관리를 벗어나면 현장 허브 모드를 해제한다 (메뉴로 돌아오면 목록부터)
         if (this.currentPage !== 'sites' && typeof Sites !== 'undefined') Sites.detailId = null;
 

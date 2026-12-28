@@ -3,7 +3,7 @@ var OfficeFiles={
     render:function(){
         var mail=App.currentPage==='inbox',admin=App.isAdminUser();
         if(mail&&!admin)return '';
-        var head=mail?'<h2>메일 증빙함</h2><p>네이버 메일 수집기가 올린 파일입니다. 발신자와 원본을 대조하세요. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small><details><summary>네이버 단체메일 연결 방법</summary><p>경리 전용 메일함을 만드세요. IMAP과 앱 비밀번호 사용이 가능하면 사무실 PC 수집기가 10분마다 읽습니다. 최초 조회는 최근 7일입니다.</p><p>IMAP이 없으면 전용 메일함을 ZIP으로 백업해 PC 전용 폴더에 저장하세요. 수집기를 백업 모드로 실행하면 ZIP 속 EML과 개별 EML에서 증빙을 가져옵니다. 메일 백업은 직접 해야 합니다.</p><p>매입·매출은 메일 제목과 파일명 기준의 후보입니다. 링크형 계산서는 직접 확인하세요.</p></details>':
+        var head=mail?'<h2>메일 증빙함</h2><p>네이버 메일 수집기가 올린 파일입니다. 발신자와 원본을 대조하세요. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small><details><summary>네이버 단체메일 연결 방법</summary><p>기존 단체메일 주소로 수집기를 실행하고 폴더명은 Enter를 눌러 받은메일함(INBOX)을 선택하세요. 자동 분류된 메일은 해당 폴더를 지정하세요. IMAP과 앱 비밀번호 사용이 가능하면 사무실 PC 수집기가 10분마다 읽습니다. 최초 조회는 최근 7일입니다.</p><p>IMAP이 없으면 전용 메일함을 ZIP으로 백업해 PC 전용 폴더에 저장하세요. 수집기를 백업 모드로 실행하면 ZIP 속 EML과 개별 EML에서 증빙을 가져옵니다. 메일 백업은 직접 해야 합니다.</p><p>매입·매출은 메일 제목과 파일명 기준의 후보입니다. 링크형 계산서는 직접 확인하세요.</p></details>':
             '<h2>공용 양식함</h2><p>입력한 내용을 회사 양식에 맞춰 파일로 내려받으세요.</p>'+PFWriter.render()+'<hr><h3>자료 입력용 양식</h3>'+
             '<div class="bo-row"><button class="btn btn-primary" onclick="OfficeFiles.sample(0)">공수 입력 엑셀</button><button class="btn btn-secondary" onclick="OfficeFiles.sample(1)">거래명세서 엑셀</button><a href="https://www.law.go.kr/" target="_blank" rel="noopener">국가법령정보센터 · 별표/서식 검색</a></div>'+
             '<p>공수 입력 엑셀은 <a href="#personnel">인사·노무 → 공수 입력</a>에서 불러옵니다. 거래명세서는 아래에서 작성값을 확인합니다.</p>'+
@@ -39,17 +39,33 @@ var OfficeFiles={
             box.textContent='정상 '+count+'행 · 합계 '+sum.toLocaleString()+'원 · 오류 '+errors.length+'행 '+errors.slice(0,15).join(', ')+' · 장부에 저장되지 않습니다.';
         }catch(e){box.textContent='거래명세서 양식, 열 제목, 5천 행 및 20MB 제한을 확인하세요.';}
     },
+    stop:function(){this.unsubscribe?.();this.unsubscribe=null;},
     reload:async function(){
+        this.stop();
         var box=document.getElementById('library');if(!box)return;
         box.company=App.currentUser?.companyId;
         if(!this.valid(box))return;
         box.path='officeFiles/'+box.company+'/'+box.dataset.kind;
         var msg=box.querySelector('p[role=status]');msg.textContent='조회 중…';
         try{
-            var snap=await FB.getDocsFromServer(FB.collection(box.path));
-            if(!this.valid(box))return;
-            box.rows=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.at.seconds-a.at.seconds);
-            msg.textContent='';this.draw();
+            const show=snap=>{
+                if(!this.valid(box))return;
+                box.rows=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
+                msg.textContent=box.dataset.kind==='inbox'?'증빙 목록 자동 갱신 중 · PC 수집기 실행 여부는 사무실 PC에서 확인하세요.':'';
+                this.draw();
+            };
+            const ref=FB.collection(box.path);
+            if(box.dataset.kind==='inbox'){
+                this.unsubscribe=FB.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+                    if(!this.valid(box))return;
+                    if(snap.metadata.fromCache){msg.textContent='서버 연결 확인 중 · 목록이 최신 상태가 아닐 수 있습니다.';return;}
+                    show(snap);
+                },()=>{
+                    if(!this.valid(box))return;
+                    box.rows=[];this.draw();
+                    msg.textContent='자동 갱신 중단 · 권한과 연결을 확인한 뒤 새로고침하세요.';
+                });
+            }else show(await FB.getDocsFromServer(ref));
         }catch(e){msg.textContent='조회하지 못했습니다. 회사 권한과 연결 상태를 확인하세요.';}
     },
     draw:function(){
@@ -76,7 +92,7 @@ var OfficeFiles={
             if(mail){
                 var options={pending:'검토 대기',checked:'검토 완료',ignored:'제외'};
                 var status=document.createElement('b');status.textContent=options[x.status];item.appendChild(status);
-                Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{await FB.updateDoc(ref,{status:k});if(this.valid(box))this.reload();}));
+                Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{await FB.updateDoc(ref,{status:k});}));
             }else if(App.isAdminUser())btn('삭제',async()=>{
                 if(!confirm('공용 양식을 삭제하시겠습니까?'))return;
                 try{await FB.deleteObject(file);}catch(e){if(e.code!=='storage/object-not-found')throw e;}
