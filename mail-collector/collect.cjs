@@ -42,7 +42,7 @@ function uploader(store,bucket,c){
         if((await db.getDocFromServer(record)).exists())return false;
         let result;
         try{result=await require('./evidence.cjs').convert(meta.name,bytes);}
-        catch{console.warn('이미지 변환 실패 1건 · 네이버 원본을 확인하세요. 재시작 시 최근 7일 재확인');return false;}
+        catch{console.warn('이미지 변환 실패 1건 · 네이버 원본을 확인하세요. 재시작 시 최근 3개월 재확인');return false;}
         const {bytes:image,...values}=result;
         const imageHash=hash(image);
         meta={...meta,...values,imageHash,size:image.length,name:meta.name.replace(/\.[^.]+$/,'').slice(0,155)+'.jpg'};
@@ -55,12 +55,18 @@ function uploader(store,bucket,c){
     };
 }
 function names(node){return node?[node.dispositionParameters?.filename,node.parameters?.name,...(node.childNodes||[]).flatMap(names)].filter(Boolean):[];}
+function sinceKorea(now=new Date()){
+    const k=new Date(now.getTime()+9*3600000);
+    const y=k.getUTCFullYear(),m=k.getUTCMonth()-3;
+    return new Date(Date.UTC(y,m,Math.min(k.getUTCDate(),new Date(Date.UTC(y,m+1,0)).getUTCDate())));
+}
 async function poll(cfg,save,state,Client=ImapFlow){
     const client=new Client({host:'imap.naver.com',port:993,secure:true,auth:{user:cfg.mail,pass:cfg.appPassword},logger:false,disableAutoIdle:true});
     client.on('error',()=>{});
     let added=0,skip=0,candidates=0,scanned=0,matched=0,links=0;
+    const since=sinceKorea();
     function report(){
-        const result={checkedAt:new Date().toISOString(),scanned,candidates,matched,links,added,skip};
+        const result={since:since.toISOString().slice(0,10),checkedAt:new Date().toISOString(),scanned,candidates,matched,links,added,skip};
         console.log('조회 완료 · 메일',scanned,'대상',candidates,'첨부',matched,'링크·미지원',links,'신규',added,'대용량 제외',skip);
         if(cfg.report)fs.writeFileSync(cfg.report,JSON.stringify(result));
     }
@@ -72,10 +78,15 @@ async function poll(cfg,save,state,Client=ImapFlow){
         const start=state.version===version?state.uid+1:1;
         const end=Number(box.uidNext)-1;
         if(end<start)return report();
-        const ids=await client.search({uid:start+':'+end,since:new Date(Date.now()-7*86400000)},{uid:true});
+        const ids=await client.search({uid:start+':'+end,since},{uid:true});
         if(!Array.isArray(ids))throw Error('search');
-        for(const uid of ids.sort((a,b)=>a-b)){
-            const h=await client.fetchOne(String(uid),{envelope:true,bodyStructure:true,size:true},{uid:true});
+        ids.sort((a,b)=>a-b);
+        const query={envelope:true,bodyStructure:true,size:true};
+        for(let i=0;i<ids.length;i+=50){
+          const batch=ids.slice(i,i+50);
+          const headers=new Map((await client.fetchAll(batch.join(','),query,{uid:true})).map(h=>[h.uid,h]));
+          for(const uid of batch){
+            const h=headers.get(uid);
             if(!h)continue;
             scanned++;
             const topic=classify(h.envelope?.subject)||names(h.bodyStructure).some(classify);
@@ -88,6 +99,8 @@ async function poll(cfg,save,state,Client=ImapFlow){
                 if(matched===before)links++;
             }else if(topic)skip++;
             state.version=version;state.uid=uid;
+          }
+          console.log("조회 진행",Math.min(i+50,ids.length),"/",ids.length,"신규",added);
         }
         state.version=version;state.uid=end;
     }finally{await client.logout().catch(()=>{});}
@@ -110,7 +123,14 @@ async function start(cfg){
             if(cfg.backup){
                 const result=await require('./backup.cjs').scan(cfg.backup,seen,processMail,save);
                 console.log('메일',result.read,'신규 증빙',result.added,'제외',result.skipped,'파일 오류',result.failed);
-            }else await poll(cfg,save,state);
+            }else{
+                if(cfg.testFile){
+                    try{await require('./self-test.cjs').sendOnce(cfg)}
+                    catch{console.error('테스트 발송 상태 확인 필요 · 자동 재발송 없이 수집만 계속합니다.')}
+                    delete cfg.testFile;
+                }
+                await poll(cfg,save,state);
+            }
         }
         catch(e){
             if(e.authenticationFailed||e.code==='permission-denied')throw e;
@@ -119,7 +139,7 @@ async function start(cfg){
         await new Promise(resolve=>setTimeout(resolve,600000));
     }
 }
-module.exports={poll,processMail,uploader,classify,names,permitted};
+module.exports={sinceKorea,poll,processMail,uploader,classify,names,permitted};
 if(require.main===module){
     (async()=>{let raw='';process.stdin.setEncoding('utf8');for await(const part of process.stdin)raw+=part;
         const cfg=JSON.parse(raw.trim());raw='';await start(cfg);

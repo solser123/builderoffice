@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {poll}=require('../mail-collector/collect.cjs');
+const {poll,sinceKorea}=require('../mail-collector/collect.cjs');
 const fetched=[];
 class FakeMailbox{
     constructor(opts){assert.equal(opts.host,'imap.naver.com');assert.equal(opts.secure,true);}
@@ -7,6 +7,10 @@ class FakeMailbox{
     async connect(){}
     async mailboxOpen(name,opts){assert.equal(name,'경리');assert(opts.readOnly);return {readOnly:true,uidNext:4,uidValidity:1};}
     async search(query){assert.equal(query.uid,'1:3');return [1,2,3];}
+    async fetchAll(range,query,opts){
+        assert.equal(range,'1,2,3');
+        return Promise.all(range.split(',').map(async id=>({uid:+id,...await this.fetchOne(id,query,opts)})));
+    }
     async fetchOne(id,query,opts){
         assert(opts.uid);
         if(!query.source)return {envelope:{subject:id==='1'?'전자세금계산서':'공지사항'},size:400,bodyStructure:id==='2'?{childNodes:[{dispositionParameters:{filename:'거래명세서.pdf'}}]}:{}};
@@ -16,6 +20,8 @@ class FakeMailbox{
     async logout(){}
 }
 (async()=>{
+    assert.equal(sinceKorea(new Date('2026-12-27T15:00Z')).toISOString().slice(0,10),'2026-09-28');
+    assert.equal(sinceKorea(new Date('2024-05-31T00:00Z')).toISOString().slice(0,10),'2024-02-29');
     const state={},saved=[];
     for(let i=0;i<2;i++)await poll({folder:'경리'},async(id,b,x)=>{saved.push(x.category);return true;},state,FakeMailbox);
     assert.deepEqual(fetched,['1','2']);assert.deepEqual(saved,['세금계산서','거래명세서']);assert.equal(state.uid,3);
