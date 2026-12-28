@@ -3,7 +3,7 @@ var OfficeFiles={
     render:function(){
         var mail=App.currentPage==='inbox',admin=App.isAdminUser();
         if(mail&&!admin)return '';
-        var head=mail?'<h2>메일 증빙함</h2><p>네이버 메일 수집기가 올린 파일입니다. 발신자와 원본을 대조하세요. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small><details><summary>네이버 단체메일 연결 방법</summary><p>기존 단체메일 주소로 수집기를 실행하고 폴더명은 Enter를 눌러 받은메일함(INBOX)을 선택하세요. 자동 분류된 메일은 해당 폴더를 지정하세요. IMAP과 앱 비밀번호 사용이 가능하면 사무실 PC 수집기가 10분마다 읽습니다. 최초 조회는 최근 7일입니다.</p><p>IMAP이 없으면 전용 메일함을 ZIP으로 백업해 PC 전용 폴더에 저장하세요. 수집기를 백업 모드로 실행하면 ZIP 속 EML과 개별 EML에서 증빙을 가져옵니다. 메일 백업은 직접 해야 합니다.</p><p>매입·매출은 메일 제목과 파일명 기준의 후보입니다. 링크형 계산서는 직접 확인하세요.</p></details>':
+        var head=mail?'<h2>메일 증빙함</h2><p>원본은 네이버에 보관합니다. 증빙 이미지와 자동 인식한 금액을 대조하세요. 엑셀은 표, XML은 금액 요약으로 표시합니다. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small><details><summary>네이버 단체메일 연결 방법</summary><p>기존 단체메일 주소로 수집기를 실행하고 폴더명은 Enter를 눌러 받은메일함(INBOX)을 선택하세요. 자동 분류된 메일은 해당 폴더를 지정하세요. IMAP과 앱 비밀번호 사용이 가능하면 사무실 PC 수집기가 10분마다 읽습니다. 최초 조회는 최근 7일입니다.</p><p>IMAP이 없으면 전용 메일함을 ZIP으로 백업해 PC 전용 폴더에 저장하세요. 수집기를 백업 모드로 실행하면 ZIP 속 EML과 개별 EML에서 증빙을 가져옵니다. 메일 백업은 직접 해야 합니다.</p><p>매입·매출은 메일 제목과 파일명 기준의 후보입니다. 링크형 계산서는 직접 확인하세요.</p></details>':
             '<h2>공용 양식함</h2><p>입력한 내용을 회사 양식에 맞춰 파일로 내려받으세요.</p>'+PFWriter.render()+'<hr><h3>자료 입력용 양식</h3>'+
             '<div class="bo-row"><button class="btn btn-primary" onclick="OfficeFiles.sample(0)">공수 입력 엑셀</button><button class="btn btn-secondary" onclick="OfficeFiles.sample(1)">거래명세서 엑셀</button><a href="https://www.law.go.kr/" target="_blank" rel="noopener">국가법령정보센터 · 별표/서식 검색</a></div>'+
             '<p>공수 입력 엑셀은 <a href="#personnel">인사·노무 → 공수 입력</a>에서 불러옵니다. 거래명세서는 아래에서 작성값을 확인합니다.</p>'+
@@ -84,7 +84,43 @@ var OfficeFiles={
                 item.appendChild(b);
             }
             var ref=FB.doc(box.path,x.id),file=FB.storageRef(box.path+'/'+x.id);
-            btn('다운로드',async()=>{
+            if(mail&&x.imageHash){
+                const fields=[['supply','공급가액'],['tax','세액'],['total','합계']];
+                const info=document.createElement('strong');
+                info.textContent=x.method+' · '+fields.map(([k,n])=>n+' '+(x[k]==null?'확인 필요':x[k].toLocaleString('ko-KR')+'원')).join('  /  ');
+                info.style.flexBasis='100%';item.appendChild(info);
+                const panel=document.createElement('div');panel.hidden=true;panel.style.width='100%';
+                btn('이미지 확인 · 금액 수정',async()=>{
+                    if(panel.childElementCount){panel.hidden=!panel.hidden;return;}
+                    const bytes=await FB.getBytes(file,20971520);
+                    if(await this.digest(bytes)!==x.imageHash||!this.valid(box))throw Error();
+                    const img=new Image();img.alt='증빙 이미지';img.style.cssText='display:block;width:100%;max-width:1250px';
+                    const src=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+                    img.onload=img.onerror=()=>URL.revokeObjectURL(src);img.src=src;
+                    const inputs={},form=document.createElement('form');form.className='bo-row';
+                    for(const [k,n] of fields){
+                        const l=document.createElement('label'),a=inputs[k]=document.createElement('input');
+                        l.textContent=n+' (원) ';a.type='number';a.step='1';a.value=x[k]??'';a.placeholder='미확인';
+                        a.min='-999999999999999';a.max='999999999999999';l.append(a);form.append(l);
+                    }
+                    const save=document.createElement('button');save.className='btn btn-primary';save.textContent='금액 저장 · 검토 대기';form.append(save);
+                    form.onsubmit=async e=>{
+                        e.preventDefault();if(!this.valid(box))return;
+                        const vals=Object.fromEntries(fields.map(([k])=>[k,inputs[k].value===''?null:inputs[k].valueAsNumber]));
+                        if(vals.supply!=null&&vals.tax!=null){
+                            const sum=vals.supply+vals.tax;
+                            if(vals.total==null)vals.total=sum;
+                            if(vals.total!==sum)return alert('공급가액과 세액을 더한 금액이 합계와 다릅니다.');
+                        }
+                        save.disabled=true;
+                        try{await FB.updateDoc(ref,{...vals,status:'pending'});}
+                        catch{alert('금액 저장에 실패했습니다. 새로고침 후 확인하세요.');}
+                        finally{save.disabled=false;}
+                    };
+                    panel.append(form,img);panel.hidden=false;
+                });
+                item.append(panel);
+            }else btn('다운로드',async()=>{
                 var bytes=await FB.getBytes(file,20971520);
                 if(!this.valid(box)||await this.digest(bytes)!==x.id)throw Error();
                 var a=document.createElement('a');a.download=x.name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e]/g,'_');a.href=URL.createObjectURL(new Blob([bytes]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -92,7 +128,7 @@ var OfficeFiles={
             if(mail){
                 var options={pending:'검토 대기',checked:'검토 완료',ignored:'제외'};
                 var status=document.createElement('b');status.textContent=options[x.status];item.appendChild(status);
-                Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{await FB.updateDoc(ref,{status:k});}));
+                Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{if(k==='checked'&&x.imageHash&&x.total==null)return alert('합계 금액을 먼저 확인하세요.');await FB.updateDoc(ref,{status:k});}));
             }else if(App.isAdminUser())btn('삭제',async()=>{
                 if(!confirm('공용 양식을 삭제하시겠습니까?'))return;
                 try{await FB.deleteObject(file);}catch(e){if(e.code!=='storage/object-not-found')throw e;}

@@ -40,8 +40,14 @@ function uploader(store,bucket,c){
     return async(id,bytes,meta)=>{
         const record=db.doc(store,root,id),file=st.ref(bucket,root+'/'+id);
         if((await db.getDocFromServer(record)).exists())return false;
-        try{await st.uploadBytes(file,bytes,{contentType:'application/octet-stream',cacheControl:'private,no-store'});}
-        catch(e){if(hash(Buffer.from(await st.getBytes(file,20971520)))!==id)throw e;}
+        let result;
+        try{result=await require('./evidence.cjs').convert(meta.name,bytes);}
+        catch{console.warn('이미지 변환 실패 1건 · 네이버 원본을 확인하세요. 재시작 시 최근 7일 재확인');return false;}
+        const {bytes:image,...values}=result;
+        const imageHash=hash(image);
+        meta={...meta,...values,imageHash,size:image.length,name:meta.name.replace(/\.[^.]+$/,'').slice(0,155)+'.jpg'};
+        try{await st.uploadBytes(file,image,{contentType:'image/jpeg',cacheControl:'private,no-store'});}
+        catch(e){if(hash(Buffer.from(await st.getBytes(file,20971520)))!==imageHash)throw e;}
         return db.runTransaction(store,async tx=>{
             if((await tx.get(record)).exists())return false;
             tx.set(record,{...meta,at:db.serverTimestamp()});return true;

@@ -37,7 +37,8 @@ service firebase.storage {
       allow create: if request.auth!=null && role(c) in ['owner','admin']
         && kind in ['templates','inbox'] && id.matches('[a-f0-9]{64}')
         && resource==null && request.resource.size>0 && request.resource.size<=20971520
-        && request.resource.contentType=='application/octet-stream';
+        && ((kind=='templates' && request.resource.contentType=='application/octet-stream')
+          || (kind=='inbox' && request.resource.contentType=='image/jpeg'));
       allow delete: if request.auth!=null && kind=='templates' && role(c) in ['owner','admin'];
     }
 

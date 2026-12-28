@@ -11,7 +11,7 @@ async function client(role){
     assert((await fetch(url,{method:'PATCH',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:JSON.stringify({fields:{role:{stringValue:role==='other'?'admin':role}}})})).ok);
     all[role]={store,bucket};
 }
-const raw=subject=>Buffer.from(['From: demo@example.org','Subject: =?UTF-8?B?'+Buffer.from(subject).toString('base64')+'?=','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary=test','','--test','Content-Type: application/pdf','Content-Disposition: attachment; filename="bill.pdf"','Content-Transfer-Encoding: base64','',Buffer.from('%PDF-1.4 '+subject).toString('base64'),'--test--',''].join('\r\n'));
+const raw=subject=>Buffer.from(['From: demo@example.org','Subject: =?UTF-8?B?'+Buffer.from(subject).toString('base64')+'?=','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary=test','','--test','Content-Type: application/xml','Content-Disposition: attachment; filename="bill.xml"','Content-Transfer-Encoding: base64','',Buffer.from('<TaxInvoice><Name>'+subject+'</Name><TaxInvoiceTradeSettlement><SpecifiedMonetarySummation><ChargeTotalAmount>100</ChargeTotalAmount><TaxTotalAmount>10</TaxTotalAmount><GrandTotalAmount>110</GrandTotalAmount></SpecifiedMonetarySummation></TaxInvoiceTradeSettlement></TaxInvoice>').toString('base64'),'--test--',''].join('\r\n'));
 const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].includes(e.code));
 (async()=>{
     for(const role of ['admin','worker','other'])await client(role);
@@ -34,12 +34,18 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
     const root='officeFiles/'+c+'/inbox',snap=await f.getDocsFromServer(f.collection(store,root));
     assert.equal(snap.size,2);
     const item=snap.docs[0],key=root+'/'+item.id;
+    assert.equal(item.data().total,110);
+    assert.equal(Buffer.from(await s.getBytes(s.ref(bucket,key))).readUInt16BE(0),0xffd8);
+    await deny(f.updateDoc(item.ref,{total:'110'}));
+    await deny(f.updateDoc(item.ref,{total:120}));
+    await deny(s.uploadBytes(s.ref(bucket,root+'/'+'a'.repeat(64)),Buffer.from('raw'),{contentType:'application/octet-stream'}));
+    await f.updateDoc(item.ref,{supply:200,tax:20,total:220,status:'pending'});
     await f.updateDoc(item.ref,{status:'checked'});
     for(const u of [all.worker,all.other]){
         await deny(f.getDocFromServer(f.doc(u.store,key)));await deny(s.getBytes(s.ref(u.bucket,key)));
     }
     const form='officeFiles/'+c+'/templates/'+item.id;
-    await f.setDoc(f.doc(store,form),{...item.data(),sender:'',at:f.serverTimestamp()});
+    await f.setDoc(f.doc(store,form),{name:'demo',date:'',status:'pending',category:'demo',size:6,sender:'',at:f.serverTimestamp()});
     await s.uploadBytes(s.ref(bucket,form),Buffer.from('sample'),{contentType:'application/octet-stream'});
     assert((await f.getDocFromServer(f.doc(all.worker.store,form))).exists());
     assert.equal(Buffer.from(await s.getBytes(s.ref(all.worker.bucket,form))).toString(),'sample');

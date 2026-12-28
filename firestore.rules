@@ -108,10 +108,20 @@ service cloud.firestore {
 
     // 공용 빈 양식과 관리자 전용 메일 증빙은 현장 데이터와 분리한다.
     match /officeFiles/{c}/{kind}/{id} {
+      function money(n) {
+        return n==null || (n is int && n > -1000000000000000 && n < 1000000000000000);
+      }
+      function numbers(d) {
+        return money(d.supply) && money(d.tax) && money(d.total)
+          && (d.supply==null || d.tax==null || d.total==null || d.supply+d.tax==d.total);
+      }
       function valid() {
         let d=request.resource.data;
         return id.matches('[a-f0-9]{64}') && kind in ['templates','inbox']
-          && d.keys().hasOnly(['name','category','size','at','date','sender','status'])
+          && ((kind=='templates' && d.keys().hasOnly(['name','category','size','at','date','sender','status']))
+            || (kind=='inbox' && d.keys().hasOnly(['name','category','size','at','date','sender','status','imageHash','method','supply','tax','total'])
+              && d.imageHash.matches('[a-f0-9]{64}') && d.method in ['문자','표','XML 요약','OCR']
+              && d.name.matches('.*[.]jpg') && numbers(d)))
           && d.name is string && d.name.size()>0 && d.name.size()<=160
           && d.category is string && d.category.size()<=40
           && d.date is string && d.date.size()<=30
@@ -122,7 +132,10 @@ service cloud.firestore {
       allow read: if (kind=='templates' && isMember(c)) || (kind=='inbox' && isAdmin(c));
       allow create: if isAdmin(c) && valid();
       allow update: if kind=='inbox' && isAdmin(c)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          || ('imageHash' in resource.data && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','supply','tax','total'])
+            && numbers(request.resource.data) && request.resource.data.status=='pending'))
+        && (request.resource.data.status!='checked' || !('imageHash' in resource.data) || request.resource.data.total!=null)
         && request.resource.data.status in ['pending','checked','ignored'];
       allow delete: if isAdmin(c) && kind=='templates';
     }
