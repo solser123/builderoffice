@@ -1,6 +1,6 @@
 // 원가와 출하 수량은 원장 이벤트에서 다시 계산한다. 청구·수금은 기존 장부를 참조한다.
 var OperationBook = {
-    categories:['노무','재료','장비','외주','현장경비'],
+    categories:['노무','재료','장비','외주','현장경비','도금비','운송비'],
     blank(){return {clients:[],jobs:[],locks:[],history:[]}},
     norm(x){return String(x||'').normalize('NFKC').replace(/\s/g,'').toLowerCase()},
     client(book,name){

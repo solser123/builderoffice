@@ -141,7 +141,7 @@ var App = {
     },
 
     renderLogin: function () {
-        Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
+        VendorReport.reset(); Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
         document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
@@ -209,7 +209,7 @@ var App = {
         var oldScan=document.getElementById('tradePanel');
         content.innerHTML = Workspace.draw() + mod.render();
         TradeScan.mount(content,oldScan);
-        if(mod===Ops&&!Ops.state&&!Ops.busy)Ops.load();
+        if((mod===Ops&&!Ops.state||mod===Dashboard&&App.isAdminUser()&&Ops.user!==this.currentUser)&&!Ops.busy)Ops.load();
         if(mod===OfficeFiles)OfficeFiles.reload();
         window.scrollTo(0, 0);
     },

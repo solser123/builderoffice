@@ -92,13 +92,14 @@ var Ops={
         let h='<h3>'+E(j.title)+'　'+E(j.qty+j.unit)+' · '+E(site?.name||'현장 미연결')+'</h3><p>'+E([j.contact,j.drawing,j.plater,j.note].filter(Boolean).join(' · '))+'</p>'+
             '<div class="bo-row">'+b('기본정보·예산','edit(true)')+b('출하·검수·반품','movement()')+b('원가 배분','cost()')+b('공수 배분','allocate(true)')+b('물량 대조','materials()')+b('자재 출고 배분','allocate(false)')+b('작업일보','work()')+b('장비 안전점검','safety()')+b('PF 송장 작성','invoice()')+b('기성청구 작성','bill()')+'</div>'+
             '<output>누적 원가 '+M(t.actual)+'　완료 예상원가 '+M(t.estimate)+'　예상이익 '+M(t.margin)+'　기청구 '+M(t.billed)+'</output>'+
-            '<div class="pf-grid">'+B.categories.map((k,i)=>'<div>'+k+' '+M(t.costs[i])+' / 예산 '+M(j["budget"+i]===""?null:+j["budget"+i])+(j["budget"+i]!==""&&t.costs[i]>+j["budget"+i]?' ⚠ 초과':'')+'</div>').join('')+'</div>'+
+            '<div class="pf-grid">'+B.categories.map((k,i)=>'<div>'+k+' '+M(t.costs[i])+' / 예산 '+M((j["budget"+i]??"")===""?null:+j["budget"+i])+((j["budget"+i]??"")!==""&&t.costs[i]>+j["budget"+i]?' ⚠ 초과':'')+'</div>').join('')+'</div>'+
             '<p>해당 월 현장 전체 '+g+'공수 · 작업일보는 대조용이며 급여에 재합산되지 않습니다. 승인 비용과 직접 투입 원가의 중복을 확인하세요.</p>';
         h+='<div class="ops-scroll"><table><tbody>';
         j.events.forEach((e,i)=>{
             h+='<tr><td>'+E(e.date)+'</td><td>'+E(e.kind)+'</td><td>'+E(e.desc)+'</td><td>'+E(e.amount?M(e.amount):e.qty?e.qty+j.unit:e.result||'')+'</td><td>'+
                 (e.voided?'취소 · '+E(e.voided): (e.kind==='명세서'?(Store.getBillings().some(x=>x.sourceEvent===e.id)?'기성 연결됨':b('청구 초안','bill('+i+')')):'')+
-                (e.result==='불량'?(e.fixed?E(e.fixed):b('조치 기록','fix('+i+')')):'')+b('기록 취소','voidEvent('+i+')'))+'</td></tr>';
+                (e.result==='불량'?(e.fixed?E(e.fixed):b('조치 기록','fix('+i+')')):'')+(['출하','반품'].includes(e.kind)?b(Number.isSafeInteger(e.deliveryValue)?'금액 '+M(e.deliveryValue):'납품액 입력','adjustDelivery('+i+')'):'')+
+                (e.category?b('비목 변경','retag('+i+')'):'')+b('기록 취소','voidEvent('+i+')'))+'</td></tr>';
         });
         return h+'</tbody></table></div><div id="pfWriter"></div>';
     },
@@ -239,7 +240,28 @@ var Ops={
         this.commit(e.kind,(s,j)=>OperationBook.add(s,j,{...e,id:crypto.randomUUID()},Store.getBillings()));
     },
     movement(){
-        this.form('출하와 검수',[['date','일자','date'],['kind','구분',['출하','검수','검수취소','반품'].map(n=>[n,n])],['qty','수량','number'],['desc','송장·인수증 번호 또는 사유']],x=>this.record(x));
+        this.form('출하와 검수',[['date','일자','date'],['kind','구분',['출하','검수','검수취소','반품'].map(n=>[n,n])],['qty','수량','number'],['deliveryValue','출하·반품 공급가액 (총액, 비우면 수량 비례 추정)','number',true],['desc','송장·인수증 번호 또는 사유']],x=>{
+            if(!['출하','반품'].includes(x.kind))delete x.deliveryValue;
+            this.record(x);
+        });
+        const f=document.getElementById('opsForm');
+        f.elements.kind.onchange=()=>{f.elements.deliveryValue.closest('label').style.display=['출하','반품'].includes(f.elements.kind.value)?'':'none'};
+    },
+    adjustDelivery(i){
+        const e=this.job().events[i];
+        this.form('공급가액 확인 · '+e.kind,[['deliveryValue','해당 수량 전체 금액 (원)','number'],['reason','수정 근거']],x=>this.commit('납품액 '+(e.deliveryValue??'미입력')+' → '+x.deliveryValue+' · '+x.reason,(s,j)=>{
+            if(OperationBook.locked(s,e.date)||e.voided)throw Error('마감 또는 취소된 기록입니다.');
+            j.events[i].deliveryValue=x.deliveryValue;
+        }),e);
+    },
+    retag(i){
+        const e=this.job().events[i];
+        if(e.allocation)return alert('공수·자재에서 직접 배분한 건의 비목은 원본을 따릅니다.');
+        this.form('기존 원가 분류',[['category','비목',OperationBook.categories.map(k=>[k,k])]],x=>this.commit('원가 '+e.category+' → '+x.category,(s,j)=>{
+            if(OperationBook.locked(s,e.date)||e.voided)throw Error('마감 또는 취소된 기록입니다.');
+            j.events[i].category=x.category;
+            j.events[i].desc=e.desc.replace(e.category+' · ',x.category+' · ');
+        }),e);
     },
     allocate(labor){
         const job=this.job(),B=OperationBook;

@@ -1,5 +1,17 @@
 // 회사 대장 전체를 한 번씩 대조한다. 과거 배분액과 적용 단가는 자동으로 고치지 않는다.
 var OperationsAudit = {
+    // 반품이 있더라도 이미 발생한 운송비는 확인한다. 취소한 출하는 제외한다.
+    missingCosts(job){
+        if(job.type!=='제작')return [];
+        const active=job.events.filter(e=>!e.voided);
+        const costs=new Set(active.filter(e=>e.category&&Number(e.amount)>0).map(e=>e.category));
+        const missing=[];
+        if(!costs.has('노무')&&!costs.has('인건비'))missing.push('인건비');
+        if(!costs.has('재료')&&!costs.has('자재비'))missing.push('자재비');
+        if((job.plater?.trim()||job.inDay||job.outDay)&&!costs.has('도금')&&!costs.has('도금비'))missing.push('도금비');
+        if(active.some(e=>e.kind==='출하'&&Number(e.qty)>0)&&!costs.has('운송')&&!costs.has('운송비'))missing.push('운송비');
+        return missing;
+    },
     check(book, {costs=[],work={},logs=[],materials=[],people=[],contracts=[],bills=[],sites=[]}) {
         const findings=[], groups=new Map(), sources=new Map(), linked=new Map();
         const index=rows=>new Map(rows.map(x=>[x.id,x]));
@@ -11,6 +23,8 @@ var OperationsAudit = {
         const add=(code,subject,detail)=>findings.push({code,subject,detail});
         for(const job of book.jobs){
             const subject=label(job), site=locations.get(job.site), contract=agreements.get(job.contract);
+            const missing=this.missingCosts(job);
+            if(missing.length)add('unallocatedCosts',subject,missing.join(' · ')+' 미배분. 무상 제공, 비용 미발생 또는 다른 비목에 포함된 경우인지 확인하세요.');
             if(job.site&&!site)add('siteMissing',subject,'연결 현장 확인 필요');
             if(job.contract){
                 if(!contract||contract.status==='해지')add('contractMissing',subject,'계약 누락 또는 해지');

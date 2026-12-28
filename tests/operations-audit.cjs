@@ -31,4 +31,17 @@ const html=audit.render(book,{getCosts:()=>[{...data.costs[0],amount:1500}],getS
     getBillings:()=>data.bills,getSites:()=>data.sites,escapeHtml:s=>s.replaceAll('<','&lt;').replaceAll('>','&gt;')});
 assert.doesNotMatch(html,/<img|<script/);assert.match(html,/500원/);
 assert.equal(JSON.stringify({data,book}),original);
+const made={type:'제작',number:'PF',line:'1',events:[]};
+const ship={kind:'출하',qty:1},returned={kind:'반품',qty:1};
+const costs=(...cats)=>cats.map(category=>({kind:'원가',category,amount:100}));
+assert.deepEqual(audit.missingCosts(made),['인건비','자재비']);
+assert.deepEqual(audit.missingCosts({...made,type:'공사',events:[ship]}),[]);
+assert.deepEqual(audit.missingCosts({...made,plater:'도금사',events:[ship,returned]}),['인건비','자재비','도금비','운송비']);
+assert.deepEqual(audit.missingCosts({...made,inDay:date,events:[{...ship,voided:'취소'},...costs('노무','재료')]}),['도금비']);
+assert.deepEqual(audit.missingCosts({...made,outDay:date,events:[ship,...costs('노무','재료','운송비','도금비')]}),[]);
+assert.deepEqual(audit.missingCosts({...made,inDay:date,events:[ship,...costs('노무','재료','운송','도금')]}),[]);
+const review=audit.check({jobs:[{...made,events:[ship,{category:'노무',amount:0},{category:'재료',amount:100,voided:'취소'}]}]},{});
+assert.equal(review.length,1);
+assert.equal(review[0].code,'unallocatedCosts');
+assert.match(review[0].detail,/인건비.*자재비.*운송비.*무상.*미발생/);
 console.log('원가·공수·출고·검수·기성 대조 및 출력 이스케이프 검사 통과');

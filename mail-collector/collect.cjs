@@ -6,7 +6,7 @@ const db=require('firebase/firestore'),st=require('firebase/storage');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 function classify(v){
     const t=String(v||'').replace(/\s/g,'');
-    return /세금계산서/.test(t)?'세금계산서':/거래명세(?:서|표)/.test(t)?'거래명세서':'';
+    return /세금계산서/.test(t)?'세금계산서':/거래명세(?:서|표)/.test(t)?'거래명세서':/매입|매출/.test(t)?'자료':'';
 }
 function permitted(name,b){
     if(!b.length||b.length>20971520||/[\u0000-\u001f\u202a-\u202e]/.test(name)||name.length>160)return false;
@@ -24,7 +24,10 @@ async function processMail(source,save){
     const date=(msg.date||new Date()).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
     let count=0;
     for(const a of msg.attachments){
-        const name=a.filename||'',category=classify(name)||topic;
+        const name=a.filename||'',kind=classify(name),type=kind==='자료'?(topic||kind):(kind||topic);
+        const text=(name+' '+(msg.subject||'')).replace(/\s/g,'');
+        const buy=text.includes('매입'),sell=text.includes('매출');
+        const category=type&&(buy===sell?type:(buy?'매입 · ':'매출 · ')+type);
         if(!category||a.contentDisposition==='inline'||!permitted(name,a.content))continue;
         if(!classify(name)&&/\.(png|jpg|jpeg)$/i.test(name))continue;
         const id=hash(a.content);
@@ -75,7 +78,7 @@ async function poll(cfg,save,state,Client=ImapFlow){
     console.log(new Date().toLocaleString('ko-KR'),'신규',added,'대용량 제외',skip);
 }
 async function start(cfg){
-    if(!cfg.folder||!cfg.appPassword||!cfg.password||!/^[-._a-z0-9]+@naver\.com$/i.test(cfg.mail))throw Error('config');
+    if(!cfg.backup&&(!cfg.folder||!cfg.appPassword||!cfg.password||!/^[-._a-z0-9]+@naver\.com$/i.test(cfg.mail)))throw Error('config');
     const src=fs.readFileSync(path.join(__dirname,'../js/firebase-config.js'),'utf8');
     const config=Object.fromEntries(Array.from(src.matchAll(/(projectId|apiKey|storageBucket|authDomain|appId):\s*"([^"]+)"/g),m=>[m[1],m[2]]));
     const app=initializeApp(config),store=db.getFirestore(app),bucket=st.getStorage(app);
@@ -83,11 +86,16 @@ async function start(cfg){
     delete cfg.password;
     const c=(await db.getDocFromServer(db.doc(store,'users',user.uid))).data()?.companyId;
     if(!c||c!==cfg.company)throw Error('company');
-    const state={},save=uploader(store,bucket,c);
+    const state={},seen=new Map(),save=uploader(store,bucket,c);
     for(;;){
         const role=(await db.getDocFromServer(db.doc(store,'companies',c,'members',user.uid))).data()?.role;
         if(!['owner','admin'].includes(role))throw Error('role');
-        try{await poll(cfg,save,state);}
+        try{
+            if(cfg.backup){
+                const result=await require('./backup.cjs').scan(cfg.backup,seen,processMail,save);
+                console.log('메일',result.read,'신규 증빙',result.added,'제외',result.skipped,'파일 오류',result.failed);
+            }else await poll(cfg,save,state);
+        }
         catch(e){
             if(e.authenticationFailed||e.code==='permission-denied')throw e;
             console.error('수집 오류 · 10분 후 다시 시도합니다.');
@@ -99,5 +107,5 @@ module.exports={poll,processMail,uploader,classify,names,permitted};
 if(require.main===module){
     (async()=>{let raw='';process.stdin.setEncoding('utf8');for await(const part of process.stdin)raw+=part;
         const cfg=JSON.parse(raw.trim());raw='';await start(cfg);
-    })().catch(()=>{console.error('연결 중단 · 회사 ID, 관리자 로그인, 네이버 IMAP과 앱 비밀번호를 확인하세요.');process.exit(1);});
+    })().catch(()=>{console.error('연결 중단 · 회사 ID, 관리자 로그인, 백업 경로 또는 네이버 IMAP과 앱 비밀번호를 확인하세요.');process.exit(1);});
 }
