@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {p,t}=Function(['trade-book','direct-proof','trade-scan'].map(f=>fs.readFileSync(__dirname+'/../js/'+f+'.js','utf8')).join('\n')+';return {p:DirectProof,t:TradeScan}')();
+const read=s=>p.parse(s,'sample.pdf',t.parse(s));
+const buy=read('전자세금계산서\n공급자 가나다\n공급받는자 플랜트팩토리\n작성일자 20261201\n공급가액 100,000 세액 10,000 합계금액 110,000');
+assert.equal(buy.amount,110000);assert.equal(buy.tax,10000);assert.equal(buy.vendor,'가나다');assert.equal(buy.type,'지출');assert.equal(p.problem(buy),'');
+assert(p.problem({...buy,amount:110001}));
+const grid=read('전자세금계산서\n작성일자 공급가액 세액 수정사유\n2026-12-12 100,000 10,000');
+assert.equal(grid.date,'2026-12-12');assert.equal(grid.amount,110000);
+const sale=read('거래명세서\n2026-12-12\n정진산업개발 귀중\n공급자 플랜트팩토리\n합계 8,321,500');
+assert.equal(sale.amount,8321500);assert.equal(sale.vendor,'정진산업개발');assert.equal(sale.type,'청구');
+const rows=p.list([['작성일자','승인번호','상호(법인명)','상호(법인명)','합계금액','공급가액','세액'],['20261201','1','가나다','플랜트팩토리',110,100,10],['2026-12-02','2','플랜트팩토리','나다라',220,200,20],['합계','','','',330,300,30]],'목록.xlsx');
+assert.equal(rows.length,2);assert.equal(rows[0].vendor,'가나다');assert.equal(rows[1].vendor,'나다라');assert.equal(rows[1].type,'청구');
+assert.equal(p.date('2026-02-29'),'');assert.equal(p.money('10,123,22'),null);
+console.log('직접 입력 · 거래 방향, 거래처, 작성일, 금액 검증, 목록 분리 통과');

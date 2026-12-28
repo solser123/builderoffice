@@ -70,6 +70,12 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
     for(const u of [all.worker,all.other]){
         await deny(f.getDocFromServer(f.doc(u.store,key)));await deny(s.getBytes(s.ref(u.bucket,key)));
     }
+    const direct=f.doc(store,root,'b'.repeat(64));
+    const manual={...item.data(),at:f.serverTimestamp(),sender:'',vendor:'테스트 업체'};
+    await deny(f.setDoc(direct,{...manual,vendor:'x'.repeat(81)}));
+    await deny(f.setDoc(direct,{...manual,sender:'demo@example.org'}));
+    await f.setDoc(direct,manual);
+    await deny(f.getDocFromServer(f.doc(all.worker.store,root,'b'.repeat(64))));
     const form='officeFiles/'+c+'/templates/'+item.id;
     await f.setDoc(f.doc(store,form),{name:'demo',date:'',status:'pending',category:'demo',size:6,sender:'',at:f.serverTimestamp()});
     await s.uploadBytes(s.ref(bucket,form),Buffer.from('sample'),{contentType:'application/octet-stream'});

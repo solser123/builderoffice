@@ -74,13 +74,13 @@ var OfficeFiles={
         var month=document.getElementById('mailMonth')?.value,type=document.getElementById('mailType')?.value;
         const linked=x=>x.linkedId&&MailLedger.rows(x.linkedKind==='billings').find(r=>r.id===x.linkedId);
         const direction=x=>x.linkedId?(x.linkedKind==='billings'?'매출':'매입'):(x.category.match(/^매입|^매출/)?.[0]||'미확인');
-        var mail=box.dataset.kind==='inbox',rows=box.rows.filter(x=>(!month||x.date?.startsWith(month))&&(!type||direction(x)===type)&&(!state||x.status===state)&&[x.name,x.category,x.sender,...(mail&&q&&linked(x)?[MailLedger.vendor(linked(x),x.linkedKind==='billings'),linked(x).siteName]:[])].join(' ').toLowerCase().includes(q));
+        var mail=box.dataset.kind==='inbox',rows=box.rows.filter(x=>(!month||x.date?.startsWith(month))&&(!type||direction(x)===type)&&(!state||x.status===state)&&[x.name,x.category,x.sender,x.vendor,...(mail&&q&&linked(x)?[MailLedger.vendor(linked(x),x.linkedKind==='billings'),linked(x).siteName]:[])].join(' ').toLowerCase().includes(q));
         var list=document.getElementById('libraryList');list.replaceChildren();
         list.textContent=rows.length+'건'+(mail?' · 전체 검토 대기 '+box.rows.filter(x=>x.status==='pending').length+'건':'');
         if(mail)MailLedger.draw(list,rows);
         rows.forEach(x=>{
             var item=document.createElement('div');item.className='bo-row file-entry';
-            var label=document.createElement('span');label.textContent=[x.date,x.category,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
+            var label=document.createElement('span');label.textContent=[x.date,x.category,x.vendor,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
             function btn(title,fn){
                 var b=document.createElement('button');b.textContent=title;b.className='btn btn-secondary btn-sm';
                 b.onclick=async function(){if(!OfficeFiles.valid(box))return;b.disabled=true;try{await fn();}catch(e){alert('처리 실패 · 파일과 회사 권한을 확인하세요.');}finally{b.disabled=false;}};

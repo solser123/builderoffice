@@ -33,6 +33,11 @@ var TradeScan={
     async read(file,add,ocr,alive){
         const base=new URL('js/import-lib/',document.baseURI).href;
         if(file.size>50*1024*1024)throw Error('50MB 초과');
+        if(/\.xml$/i.test(file.name)){
+            if(file.size>5000000)throw Error('XML');
+            add('1건','','',null,DirectProof.xml(await file.text()));return;
+        }
+        if(/\.(png|jpe?g)$/i.test(file.name)){add('1장',await DirectProof.scanPhoto(file),'사진 OCR · 검토 필요');return}
         if(/\.xlsx?$/i.test(file.name)){
             if(!window.XLSX)await TimeSheet.script('xlsx.full.min.js');
             const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true,sheetRows:5001});
@@ -41,6 +46,8 @@ var TradeScan={
                 const sheet=wb.Sheets[key];
                 if(sheet['!fullref']){add(key,'','5000행 초과 · 직접 확인');continue}
                 const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,blankrows:true});
+                const proofRows=DirectProof.list(rows.map(r=>r.map(v=>v instanceof Date?v.toLocaleDateString('sv-SE'):v)),file.name);
+                if(proofRows){for(const p of proofRows)add(key+' '+p.row+'행','','',null,p);continue}
                 const jobs=Ops.productionRows(rows);
                 if(jobs){add(key,'','',jobs);continue}
                 add(key,rows.map(r=>r.map(c=>c instanceof Date?[c.getFullYear(),String(c.getMonth()+1).padStart(2,'0'),String(c.getDate()).padStart(2,'0')].join('-'):c).join(' ').replace(/(\d) +(?=\d)/g,'$1|')).join('\n'));
@@ -64,7 +71,7 @@ var TradeScan={
                 }
                 let raw=lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(' ')).join('\n');
                 let note='';
-                if(!raw&&ocr){
+                if((!raw||(!/\d{3}/.test(raw)&&raw.length<60))&&ocr){
                     if(!window.Tesseract)await TimeSheet.script('tesseract.min.js');
                     if(!worker)worker=await Tesseract.createWorker('kor',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.wasm.js',langPath:base.slice(0,-1),workerBlobURL:false});
                     const canvas=document.createElement('canvas'),size=page.getViewport({scale:1});
@@ -80,16 +87,16 @@ var TradeScan={
         }finally{await worker?.terminate();await pdf.destroy()}
     },
     mount(content,old){
-        if(!App.isAdminUser()||!['operations','templates','billings','costs','estimates','documents','cash'].includes(App.currentPage))return;
+        if(!App.isAdminUser()||!['operations','templates','billings','costs','estimates','documents','cash','inbox'].includes(App.currentPage))return;
         if(old&&old.owner===App.currentUser&&old.company===App.currentUser.companyId&&old.page===App.currentPage){
             content.prepend(old);this.draw(old);return;
         }
         if(this.panel?.owner===App.currentUser&&this.panel.company===App.currentUser.companyId){content.prepend(this.panel);this.draw(this.panel);return;}
         const box=document.createElement('section');this.panel=box;box.company=App.currentUser.companyId;
         box.className='bo-sheet';box.id='tradePanel';box.rowsData=[];box.owner=App.currentUser;box.page=App.currentPage;
-        box.innerHTML='<div class="bo-drop"><h3>청구·지출 자동 인식</h3><p>거래명세서 · 기성청구서 · 견적서 · 제작 납품 관리대장　PDF, Excel 파일을 이곳에 끌어 놓거나 선택하세요.</p>'+
-            '<div class="bo-row"><input aria-label="거래 서류 선택" id="tradeFiles" type="file" multiple accept=".pdf,.xlsx,.xls"><label><input type="checkbox">스캔 PDF 문자 인식</label><button class="btn btn-secondary">목록 비우기</button><button class="btn btn-secondary" onclick="Ops.keep()">검토함에 저장</button></div></div>'+
-            '<small>이 탭에서 선택한 서류만 집계합니다. 원본은 서버에 저장되지 않습니다. 미저장 목록은 새로고침 시 사라집니다. 검토함은 제작·납품에서 다시 열 수 있습니다.</small>'+
+        box.innerHTML='<div class="bo-drop"><h3>거래명세서 · 세금계산서 자동 입력</h3><p>PDF · Excel · XML · JPG · PNG를 끌어 놓거나 선택하세요. 기성청구서·견적서·제작대장도 지원합니다.</p>'+
+            '<div class="bo-row"><input aria-label="거래 서류 선택" id="tradeFiles" type="file" multiple accept=".pdf,.xlsx,.xls,.xml,.jpg,.jpeg,.png"><label><input type="checkbox" checked>스캔 PDF 문자 인식</label><button class="btn btn-secondary">목록 비우기</button><button class="btn btn-secondary" onclick="Ops.keep()">제작·납품 검토함에 저장</button></div></div>'+
+            '<small>거래처와 금액을 확인하고 증빙함 저장을 누르면 이미지와 숫자가 등록됩니다. 장부 반영은 증빙함에서 진행하세요. 원본은 서버에 저장되지 않습니다. 미저장 목록은 새로고침 시 사라집니다. 검토함은 제작·납품에서 다시 열 수 있습니다.</small>'+
             '<p id="tradeStatus" role="status"></p><div id="tradeTotals"></div><div id="tradeReview"></div>';
         content.prepend(box);
         const input=box.querySelector('#tradeFiles'),status=box.querySelector('p[role]'),clear=box.querySelector('button');
@@ -97,7 +104,7 @@ var TradeScan={
         const zone=box.querySelector('.bo-drop');
         box.ondragover=e=>{e.preventDefault();zone.classList.add('over')};
         box.ondragleave=e=>{if(!box.contains(e.relatedTarget))zone.classList.remove('over')};
-        box.ondrop=e=>{e.preventDefault();zone.classList.remove('over');if(!input.disabled)load(Array.from(e.dataTransfer.files))};
+        box.ondrop=e=>{e.preventDefault();zone.classList.remove('over');if(!input.disabled&&!box.saving)load(Array.from(e.dataTransfer.files))};
         input.onchange=()=>load(Array.from(input.files));
         const load=async files=>{
             if(input.disabled||!files.length)return;
@@ -109,15 +116,19 @@ var TradeScan={
                     status.textContent=file.name+' 읽는 중…';
                     const batch=[];
                     try{
-                        await this.read(file,(page,raw,note,jobs)=>{
+                        await this.read(file,(page,raw,note,jobs,proof)=>{
                             const row=this.parse(raw);if(jobs)row.jobs=jobs;
-                            if(note)row.type='검토';
+                            if(!jobs&&(proof||/거래명세|거래내역서|세금계산서|전자계산서/.test(DirectProof.norm(raw+file.name))||['costs','inbox'].includes(App.currentPage)&&row.kind==='기타')){
+                                Object.assign(row,{proof:true,preview:raw,method:note?'OCR':/\.xls/i.test(file.name)?'표':'문자'},proof||DirectProof.parse(raw,file.name,row));
+                                if(row.kind==='기타')row.kind='기타 증빙';
+                            }else if(note)row.type='검토';
                             batch.push({...row,page,file:file.name,note,sourceFile:file});
                             status.textContent=file.name+' · '+page+' 확인 중…';
                         },ocr,()=>this.panel===box);
                         for(const row of batch){
+                            row.multi=batch.length>1;
                             const prior=box.rowsData.find(x=>!x.sourceFile&&x.file===row.file&&x.page===row.page&&x.amount===row.amount&&x.date===row.date&&x.vendor===row.vendor&&x.name===row.name);
-                            if(prior)prior.sourceFile=file;else box.rowsData.push(row);
+                            if(prior)Object.assign(prior,row);else box.rowsData.push(row);
                         }
                     }catch(e){issues.push(file.name+' 읽기 실패 · 파일 형식, 크기(50MB), 암호를 확인하세요.')}
                     if(this.panel!==box)return;
@@ -137,7 +148,7 @@ var TradeScan={
         excluded.open=!!expanded;
         const summary=document.createElement('summary');excluded.append(summary);
         const amount=n=>n?n.toLocaleString('ko-KR')+'원':'자료 없음';
-        let count=0;
+        let count=0;const ready=[];
         for(const r of box.rowsData){
             if(r.jobs){
                 const group=document.createElement('details');group.open=true;
@@ -167,15 +178,16 @@ var TradeScan={
                 r.type==='지출'&&costs.some(c=>c.date===r.date&&+c.amount===r.amount);
             const duplicate=valid&&seen.has(key);
             if(valid)seen.add(key);
-            const included=valid&&!duplicate;
+            const included=valid&&!duplicate&&(!r.proof||!DirectProof.problem(r));
             if(included){
+                if(r.proof&&!r.busy&&!r.saved&&r.sourceFile)ready.push(r);
                 const group=r.date.slice(0,7)+' · '+(r.vendor||'거래처 미확인');
                 if(!groups.has(group))groups.set(group,{청구:0,지출:0,견적:0});
                 groups.get(group)[r.type]+=r.amount;
             }
             const info=document.createElement('div');
             const linked=Ops.state&&Ops.user===App.currentUser&&Ops.state.jobs.some(j=>OperationBook.active(j).some(e=>e.kind==='명세서'&&OperationBook.fingerprint(Ops.state,e)===OperationBook.fingerprint(Ops.state,r)));
-            info.textContent=[linked?'주문 연결됨 · 재등록 주의':'',r.evidence,'부가세 '+r.vat,duplicate?'중복 의심 · 제외':!valid?'집계 제외':'',posted?'장부에 같은 날짜·금액 있음':''].filter(Boolean).join('　');
+            info.textContent=[r.proof?DirectProof.problem(r):'',linked?'주문 연결됨 · 재등록 주의':'',r.evidence,'부가세 '+r.vat,duplicate?'중복 의심 · 제외':!included?'집계 제외':'',posted?'장부에 같은 날짜·금액 있음':''].filter(Boolean).join('　');
             line.append(info);
             const fields=document.createElement('div');fields.className='bo-row';line.append(fields);
             if(duplicate){
@@ -187,20 +199,25 @@ var TradeScan={
                 };
                 fields.append(toggle);
             }
-            for(const [k,label,type] of [['type','구분','select'],['date','문서일','date'],['vendor','거래처','text'],['amount','문서 금액(원)','number']]){
+            for(const [k,label,type] of [['type','구분','select'],['date','문서일','date'],['vendor','거래처','text'],...(r.proof?[['supply','공급가액','number'],['tax','세액','number']]:[]),['amount',r.proof?'합계(원)':'문서 금액(원)','number']]){
                 const l=document.createElement('label');l.textContent=label;
                 const el=document.createElement(type==='select'?'select':'input');
-                if(type==='select')for(const option of ['검토','청구','지출','견적'])el.add(new Option(option,option));
+                if(type==='select')for(const option of (r.proof?['검토','청구','지출']:['검토','청구','지출','견적']))el.add(new Option(r.proof?({청구:'매출',지출:'매입'}[option]||option):option,option));
                 else el.type=type;
-                el.value=r[k]||'';
-                el.onchange=()=>{r[k]=k==='amount'?Number(el.value):el.value.trim();this.draw(box)};
+                el.value=r[k]??'';
+                el.onchange=()=>{
+                    r[k]=type==='number'?(el.value===''?null:Number(el.value)):el.value.trim();
+                    if(r.proof&&['supply','tax'].includes(k)&&!r.amount&&r.supply!=null&&r.tax!=null)r.amount=r.supply+r.tax;
+                    this.draw(box);
+                };
                 l.append(el);fields.append(l);
             }
             if(included&&!linked&&r.type==='청구'){
                 const reviewBtn=document.createElement('button');reviewBtn.className='btn btn-secondary';reviewBtn.textContent='주문에 연결';
                 reviewBtn.onclick=()=>Ops.attach(r);fields.append(reviewBtn);
             }
-            if(included&&!linked&&r.type!=='견적'){
+            if(r.proof&&r.sourceFile)DirectProof.controls(box,r,line,fields,duplicate);
+            if(included&&!linked&&r.type!=='견적'&&!r.saved&&(!r.proof||r.kind==='거래명세서')){
                 const btn=document.createElement('button');btn.className='btn btn-primary';
                 btn.textContent=r.type==='청구'?'기성청구 작성':'비용 작성';
                 btn.onclick=()=>{
@@ -216,7 +233,7 @@ var TradeScan={
                 };
                 fields.append(btn);
             }
-            if(!valid||duplicate){excluded.append(line);count++}else review.append(line);
+            if((!valid||duplicate)&&!r.proof){excluded.append(line);count++}else review.append(line);
         }
         if(count){summary.textContent='미집계 '+count+'건 · 송장, 이미지, 미인식 및 중복 확인';review.append(excluded)}
         const months=new Map();
@@ -238,6 +255,7 @@ var TradeScan={
         }
         if(!groups.size&&!box.rowsData.some(r=>r.jobs))output.textContent='집계 가능한 금액이 없습니다. 미집계 내역을 확인하세요.';
         totals.append(output);
+        if(ready.length>1)DirectProof.bulk(box,ready,totals);
         const note=document.createElement('small');
         note.textContent='문서일 기준 예상액 · 입출금 실적과 다릅니다. 견적은 별도입니다. 명세서와 기성청구서가 같은 거래면 하나를 검토로 변경하세요. 저장 전 부가세 포함 총액과 거래 방향을 확인하세요.';
         totals.append(note);

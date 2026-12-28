@@ -80,7 +80,7 @@ var MailLedger={
             if(!kind.value)return;
             const sale=kind.value==='billings',matches=this.rows(sale).filter(r=>Number(sale?r.billAmount:r.amount)===x.total);
             const prior=field('동일 금액 거래',[['','신규 등록'],...matches.filter(r=>!r.mailLinked).map(r=>[r.id,[sale?r.billDate:r.date,this.vendor(r,sale),r.siteName||'본사',r.name||r.round+'회'].join(' · ')])]);
-            const vendor=field('거래처','text'),date=field('증빙일 · 메일 날짜를 확인하세요','date',x.date),due=field(sale?'입금 예정일':'지급 예정일','date');
+            const vendor=field('거래처','text',x.vendor||''),date=field('증빙일 · 메일 날짜를 확인하세요','date',x.date),due=field(sale?'입금 예정일':'지급 예정일','date');
             const sites=Store.getSites(),cts=Store.getContracts();
             const site=field(sale?'계약 · 현장':'비용 귀속',[['','선택'],...(sale?cts.map(c=>[c.id,[c.title,c.siteName,c.client].filter(Boolean).join(' · ')]):[['hq','본사'],...sites.map(s=>[s.id,s.name])])]);
             site.onchange=()=>{if(sale)vendor.value=cts.find(c=>c.id===site.value)?.client||''};
@@ -106,6 +106,6 @@ var MailLedger={
                 catch(err){msg.textContent=err.message;btn.disabled=false}
             };
         };
-        kind.required=true;dialog.showModal();
+        kind.required=true;if(x.vendor&&/^(매입|매출)/.test(x.category)){kind.value=x.category.startsWith('매출')?'billings':'costs';kind.onchange()}dialog.showModal();
     }
 };
