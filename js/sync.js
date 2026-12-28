@@ -566,6 +566,7 @@ var Sync = {
     },
 
     _isUserBusy: function () {
+        if (document.getElementById("mailPosting")?.open) return true;
         var ae = document.activeElement;
         if (ae) {
             var tag = ae.tagName;

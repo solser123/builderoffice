@@ -1,6 +1,22 @@
-﻿param([string]$BackupFolder)
+﻿param([string]$BackupFolder,[switch]$Reset)
 $ErrorActionPreference = "Stop"
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$homeDir = Join-Path $env:LOCALAPPDATA "BuilderOffice"
+$profileFile = Join-Path $homeDir "mail-imap.xml"
+if ($Reset -and (Test-Path -LiteralPath $profileFile)) {
+    if ((Read-Host "저장된 메일 연결을 지우고 다시 설정하려면 1 입력") -ne "1") { return }
+    Remove-Item -LiteralPath $profileFile
+}
+if (!$BackupFolder -and (Test-Path -LiteralPath $profileFile)) {
+    $saved = Import-Clixml -LiteralPath $profileFile
+    $account = $saved.Mail.UserName
+    $naver = $saved.Mail.Password
+    $folder = $saved.Folder
+    $company = $saved.Company
+    $email = $saved.Office.UserName
+    $office = $saved.Office.Password
+    Write-Host "저장된 계정으로 연결합니다. 메일함 $folder · 중지 Ctrl+C"
+} else {
 if ($BackupFolder) {
     $BackupFolder = (Resolve-Path -LiteralPath $BackupFolder).ProviderPath
     if (!(Test-Path -LiteralPath $BackupFolder -PathType Container)) { throw "폴더 경로를 확인하세요." }
@@ -23,8 +39,21 @@ Write-Host "선택한 폴더($folder)의 최근 7일 자료부터 회사 메일 
 $naver = Read-Host "네이버 앱 비밀번호 (평소 로그인 비밀번호 입력 금지)" -AsSecureString
 }
 $office = Read-Host "빌더오피스 관리자 비밀번호" -AsSecureString
+if (!$BackupFolder) {
+    [void](New-Item -Path $homeDir -ItemType Directory -Force)
+    $profileData = [PSCustomObject]@{
+        Mail = [PSCredential]::new($account.Trim(),$naver)
+        Office = [PSCredential]::new($email.Trim(),$office)
+        Folder = $folder.Trim()
+        Company = $company.Trim()
+    }
+    $profileData | Export-Clixml -LiteralPath $profileFile -Depth 4
+    Write-Host "현재 PC의 Windows 계정에 암호화해 저장했습니다. 이 계정에 접근할 수 있는 사람만 사용하세요."
+}
+}
 try {
     @{
+        report = Join-Path $homeDir "last-check.json"
         backup = $BackupFolder
         mail = "$account".Trim()
         folder = "$folder".Trim()
@@ -33,6 +62,7 @@ try {
         appPassword = $(if (!$BackupFolder) { [System.Net.NetworkCredential]::new("", $naver).Password })
         password = [System.Net.NetworkCredential]::new("", $office).Password
     } | ConvertTo-Json -Compress | & node (Join-Path $PSScriptRoot "collect.cjs")
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { Write-Host "입력 정보 변경은 메일 연결 재설정 바로가기를 사용하세요." }
 } finally {
     if (!$BackupFolder) { $naver.Dispose() }
     $office.Dispose()

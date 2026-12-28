@@ -41,6 +41,32 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
     await deny(s.uploadBytes(s.ref(bucket,root+'/'+'a'.repeat(64)),Buffer.from('raw'),{contentType:'application/octet-stream'}));
     await f.updateDoc(item.ref,{supply:200,tax:20,total:220,status:'pending'});
     await f.updateDoc(item.ref,{status:'checked'});
+    const posting={linkedId:'mail_'+item.id,linkedKind:'costs'};
+    await deny(f.updateDoc(item.ref,posting));
+    const target=f.doc(store,'companies',c,'costs',posting.linkedId);
+    const ctx={OfficeFiles:{valid:()=>true},Sync:{companyId:c},App:{currentUser:{uid:'admin'}},
+        FB:{doc:(...a)=>f.doc(store,...a),transaction:fn=>f.runTransaction(store,fn)},
+        Store:{nextBillingRound:()=>1}};
+    const load=(file,name)=>Function(...Object.keys(ctx),require('fs').readFileSync(__dirname+'/../js/'+file+'.js','utf8')+';return '+name)(...Object.values(ctx));
+    const mail=load('mail-ledger','MailLedger'),box={company:c,path:root};
+    const x={id:item.id,...(await f.getDoc(item.ref)).data()};
+    const d={kind:'costs',mode:'tax',siteName:'현장',siteId:'site',category:'자재비',vendor:'업체',date:'2026-12-10',due:'2026-12-31',name:'테스트'};
+    await mail.commit(box,x,d,'');
+    await assert.rejects(mail.commit(box,x,d,''));
+    const cost=(await f.getDoc(target)).data();
+    assert.equal(cost.siteId,'site');assert.equal(cost.paymentStatus,'미지급');assert.equal(cost.amount,220);
+    const other=snap.docs[1];await f.updateDoc(other.ref,{status:'checked'});
+    await mail.commit(box,{id:other.id,...other.data()},{...d,kind:'billings',contractId:'ct'},'');
+    const sale=(await f.getDoc(f.doc(store,'companies',c,'billings','mail_'+other.id))).data();
+    assert.equal(sale.billAmount,110);assert.equal(sale.paidAmount,0);
+    ctx.Store.getBillings=()=>[sale];ctx.Store.getCosts=()=>[cost];
+    const group=mail.summary((await f.getDocs(f.collection(store,root))).docs.map(r=>r.data())).groups[0];
+    assert.equal(group.open,220);assert.equal(group.sell,110);assert.equal(group.input,20);assert.equal(group.output,10);
+    const tax=load('trade-book','TradeBook').build(2026,[sale],[cost],null,false);
+    assert.equal(tax.rows[11].input,20);assert.equal(tax.rows[11].output,10);
+    console.log('메일 → 현장 매입·미지급 / 매출 기성 / 거래처별 집계 / 부가세 / 중복 차단 통과');
+    await deny(f.updateDoc(item.ref,{status:'pending'}));
+    await deny(f.updateDoc(item.ref,{linkedId:'other'}));
     for(const u of [all.worker,all.other]){
         await deny(f.getDocFromServer(f.doc(u.store,key)));await deny(s.getBytes(s.ref(u.bucket,key)));
     }

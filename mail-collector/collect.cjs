@@ -6,7 +6,7 @@ const db=require('firebase/firestore'),st=require('firebase/storage');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 function classify(v){
     const t=String(v||'').replace(/\s/g,'');
-    return /세금계산서/.test(t)?'세금계산서':/거래명세(?:서|표)/.test(t)?'거래명세서':/매입|매출/.test(t)?'자료':'';
+    return /세금계산서/.test(t)?'세금계산서':/거래명세(?:서|표)?|거래내역서/.test(t)?'거래명세서':/매입|매출/.test(t)?'자료':'';
 }
 function permitted(name,b){
     if(!b.length||b.length>20971520||/[\u0000-\u001f\u202a-\u202e]/.test(name)||name.length>160)return false;
@@ -58,7 +58,12 @@ function names(node){return node?[node.dispositionParameters?.filename,node.para
 async function poll(cfg,save,state,Client=ImapFlow){
     const client=new Client({host:'imap.naver.com',port:993,secure:true,auth:{user:cfg.mail,pass:cfg.appPassword},logger:false,disableAutoIdle:true});
     client.on('error',()=>{});
-    let added=0,skip=0;
+    let added=0,skip=0,candidates=0,scanned=0,matched=0,links=0;
+    function report(){
+        const result={checkedAt:new Date().toISOString(),scanned,candidates,matched,links,added,skip};
+        console.log('조회 완료 · 메일',scanned,'대상',candidates,'첨부',matched,'링크·미지원',links,'신규',added,'대용량 제외',skip);
+        if(cfg.report)fs.writeFileSync(cfg.report,JSON.stringify(result));
+    }
     try{
         await client.connect();
         const box=await client.mailboxOpen(cfg.folder,{readOnly:true});
@@ -66,22 +71,27 @@ async function poll(cfg,save,state,Client=ImapFlow){
         const version=String(box.uidValidity);
         const start=state.version===version?state.uid+1:1;
         const end=Number(box.uidNext)-1;
-        if(end<start)return;
+        if(end<start)return report();
         const ids=await client.search({uid:start+':'+end,since:new Date(Date.now()-7*86400000)},{uid:true});
         if(!Array.isArray(ids))throw Error('search');
         for(const uid of ids.sort((a,b)=>a-b)){
             const h=await client.fetchOne(String(uid),{envelope:true,bodyStructure:true,size:true},{uid:true});
             if(!h)continue;
+            scanned++;
             const topic=classify(h.envelope?.subject)||names(h.bodyStructure).some(classify);
+            if(topic)candidates++;
             if(topic&&h.size<=30*1024*1024){
                 const mail=await client.fetchOne(String(uid),{source:true},{uid:true});
-                if(mail?.source)added+=await processMail(mail.source,save);
+                if(!mail?.source)throw Error('source');
+                const before=matched;
+                added+=await processMail(mail.source,(...args)=>{matched++;return save(...args)});
+                if(matched===before)links++;
             }else if(topic)skip++;
             state.version=version;state.uid=uid;
         }
         state.version=version;state.uid=end;
     }finally{await client.logout().catch(()=>{});}
-    console.log(new Date().toLocaleString('ko-KR'),'신규',added,'대용량 제외',skip);
+    report();
 }
 async function start(cfg){
     if(!cfg.backup&&(!cfg.folder||!cfg.appPassword||!cfg.password||!/^[-._a-z0-9]+@naver\.com$/i.test(cfg.mail)))throw Error('config');

@@ -131,7 +131,18 @@ service cloud.firestore {
       }
       allow read: if (kind=='templates' && isMember(c)) || (kind=='inbox' && isAdmin(c));
       allow create: if isAdmin(c) && valid();
-      allow update: if kind=='inbox' && isAdmin(c)
+      function linked(d) {
+        let k=d.linkedKind;
+        let key=d.linkedId;
+        let r=getAfter(/databases/$(database)/documents/companies/$(c)/$(k)/$(key)).data;
+        return k in ['costs','billings'] && r.mailLinked==true && r.id==key
+          && (k=='costs' ? r.amount : r.billAmount)==resource.data.total;
+      }
+      allow update: if kind=='inbox' && isAdmin(c) && !('linkedId' in resource.data)
+        && resource.data.status=='checked' && resource.data.total>0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedId','linkedKind'])
+        && linked(request.resource.data);
+      allow update: if kind=='inbox' && isAdmin(c) && !('linkedId' in resource.data)
         && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           || ('imageHash' in resource.data && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','supply','tax','total'])
             && numbers(request.resource.data) && request.resource.data.status=='pending'))

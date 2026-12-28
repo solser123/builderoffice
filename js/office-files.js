@@ -10,7 +10,7 @@ var OfficeFiles={
             '<label>거래명세서 양식 확인<input type="file" accept=".xlsx" onchange="OfficeFiles.inspect(this)"></label><output id="checkForm">작성한 거래명세서를 선택하면 합계와 오류 행을 확인합니다.</output>';
         return '<section class="bo-sheet">'+head+'</section><section class="bo-sheet" id="library" data-kind="'+App.currentPage+'">'+
             (!mail&&admin?'<details><summary>회사 양식 등록</summary><p>회사 구성원이 다운로드할 수 있습니다. 개인정보가 없는 빈 서식만 등록하세요.</p><div class="bo-row"><select aria-label="분류" id="formKind">'+['합의서','법정 서식','계약·기성','인사·노무','안전','경리','기타'].map(x=>'<option>'+x+'</option>').join('')+'</select><input aria-label="양식 파일" id="formFile" type="file" accept=".pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.pptx"><button class="btn btn-primary" onclick="OfficeFiles.add(this)">올리기</button></div><small>PDF, 한글, 워드, 엑셀, PPTX · 20MB 이하</small></details>':'')+
-            '<div class="bo-row"><input type="search" id="librarySearch" placeholder="파일명·분류·발신자 검색" oninput="OfficeFiles.draw()">'+(mail?'<input type="month" aria-label="메일 작성월" id="mailMonth" onchange="OfficeFiles.draw()"><select id="mailType" aria-label="거래 방향" onchange="OfficeFiles.draw()"><option value="">매입·매출 전체</option><option>매입</option><option>매출</option><option>미확인</option></select><select aria-label="검토 상태" id="mailState" onchange="OfficeFiles.draw()"><option value="">전체</option><option value="pending">검토 대기</option><option value="checked">검토 완료</option><option value="ignored">제외</option></select>':'')+'<button class="btn btn-secondary" onclick="OfficeFiles.reload()">새로고침</button></div><p role="status"></p><div id="libraryList"></div></section>';
+            '<div class="bo-row"><input type="search" id="librarySearch" placeholder="파일명·분류·발신자·거래처·현장 검색" oninput="OfficeFiles.draw()">'+(mail?'<input type="month" aria-label="메일 작성월" id="mailMonth" onchange="OfficeFiles.draw()"><select id="mailType" aria-label="거래 방향" onchange="OfficeFiles.draw()"><option value="">매입·매출 전체</option><option>매입</option><option>매출</option><option>미확인</option></select><select aria-label="검토 상태" id="mailState" onchange="OfficeFiles.draw()"><option value="">전체</option><option value="pending">검토 대기</option><option value="checked">검토 완료</option><option value="ignored">제외</option></select>':'')+'<button class="btn btn-secondary" onclick="OfficeFiles.reload()">새로고침</button></div><p role="status"></p><div id="libraryList"></div></section>';
     },
     sample:async function(i){
         if(!window.XLSX)await TimeSheet.script('xlsx.full.min.js');
@@ -39,7 +39,7 @@ var OfficeFiles={
             box.textContent='정상 '+count+'행 · 합계 '+sum.toLocaleString()+'원 · 오류 '+errors.length+'행 '+errors.slice(0,15).join(', ')+' · 장부에 저장되지 않습니다.';
         }catch(e){box.textContent='거래명세서 양식, 열 제목, 5천 행 및 20MB 제한을 확인하세요.';}
     },
-    stop:function(){this.unsubscribe?.();this.unsubscribe=null;},
+    stop:function(){document.getElementById("mailPosting")?.close();this.unsubscribe?.();this.unsubscribe=null;},
     reload:async function(){
         this.stop();
         var box=document.getElementById('library');if(!box)return;
@@ -72,9 +72,12 @@ var OfficeFiles={
         var box=document.getElementById('library');if(!box||!this.valid(box)||!box.rows)return;
         var q=document.getElementById('librarySearch').value.trim().toLowerCase(),state=document.getElementById('mailState')?.value;
         var month=document.getElementById('mailMonth')?.value,type=document.getElementById('mailType')?.value;
-        var mail=box.dataset.kind==='inbox',rows=box.rows.filter(x=>(!month||x.date?.startsWith(month))&&(!type||(x.category.match(/^매입|^매출/)?.[0]||'미확인')===type)&&(!state||x.status===state)&&[x.name,x.category,x.sender].join(' ').toLowerCase().includes(q));
+        const linked=x=>x.linkedId&&MailLedger.rows(x.linkedKind==='billings').find(r=>r.id===x.linkedId);
+        const direction=x=>x.linkedId?(x.linkedKind==='billings'?'매출':'매입'):(x.category.match(/^매입|^매출/)?.[0]||'미확인');
+        var mail=box.dataset.kind==='inbox',rows=box.rows.filter(x=>(!month||x.date?.startsWith(month))&&(!type||direction(x)===type)&&(!state||x.status===state)&&[x.name,x.category,x.sender,...(mail&&q&&linked(x)?[MailLedger.vendor(linked(x),x.linkedKind==='billings'),linked(x).siteName]:[])].join(' ').toLowerCase().includes(q));
         var list=document.getElementById('libraryList');list.replaceChildren();
         list.textContent=rows.length+'건'+(mail?' · 전체 검토 대기 '+box.rows.filter(x=>x.status==='pending').length+'건':'');
+        if(mail)MailLedger.draw(list,rows);
         rows.forEach(x=>{
             var item=document.createElement('div');item.className='bo-row file-entry';
             var label=document.createElement('span');label.textContent=[x.date,x.category,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
@@ -90,7 +93,7 @@ var OfficeFiles={
                 info.textContent=x.method+' · '+fields.map(([k,n])=>n+' '+(x[k]==null?'확인 필요':x[k].toLocaleString('ko-KR')+'원')).join('  /  ');
                 info.style.flexBasis='100%';item.appendChild(info);
                 const panel=document.createElement('div');panel.hidden=true;panel.style.width='100%';
-                btn('이미지 확인 · 금액 수정',async()=>{
+                btn(x.linkedId?'증빙 이미지 보기':'이미지 확인 · 금액 수정',async()=>{
                     if(panel.childElementCount){panel.hidden=!panel.hidden;return;}
                     const bytes=await FB.getBytes(file,20971520);
                     if(await this.digest(bytes)!==x.imageHash||!this.valid(box))throw Error();
@@ -117,7 +120,7 @@ var OfficeFiles={
                         catch{alert('금액 저장에 실패했습니다. 새로고침 후 확인하세요.');}
                         finally{save.disabled=false;}
                     };
-                    panel.append(form,img);panel.hidden=false;
+                    if(!x.linkedId)panel.append(form);panel.append(img);panel.hidden=false;
                 });
                 item.append(panel);
             }else btn('다운로드',async()=>{
@@ -128,7 +131,13 @@ var OfficeFiles={
             if(mail){
                 var options={pending:'검토 대기',checked:'검토 완료',ignored:'제외'};
                 var status=document.createElement('b');status.textContent=options[x.status];item.appendChild(status);
+                if(x.linkedId){
+                    const sale=x.linkedKind==='billings',r=MailLedger.rows(sale).find(v=>v.id===x.linkedId);
+                    status.textContent=r?(sale?'매출':'매입')+' 연결 · '+MailLedger.vendor(r,sale)+' · '+(r.siteName||'본사')+' · '+(sale?r.status:r.paymentStatus):'연결 장부 확인 필요';
+                }else{
+                if(x.status==='checked'&&x.total>0)btn('장부 연결',()=>MailLedger.open(box,x));
                 Object.keys(options).filter(k=>k!==x.status).forEach(k=>btn(options[k]+'로 변경',async()=>{if(k==='checked'&&x.imageHash&&x.total==null)return alert('합계 금액을 먼저 확인하세요.');await FB.updateDoc(ref,{status:k});}));
+                }
             }else if(App.isAdminUser())btn('삭제',async()=>{
                 if(!confirm('공용 양식을 삭제하시겠습니까?'))return;
                 try{await FB.deleteObject(file);}catch(e){if(e.code!=='storage/object-not-found')throw e;}
