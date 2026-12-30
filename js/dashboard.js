@@ -185,7 +185,7 @@ var Dashboard = {
 
         var cf = Store.getCashFlow();
         var fin = Store.getAllSiteFinance();
-        var forecast=OwnerCash.render()+Ops.home();
+        var forecast=OwnerCash.render();
         var f = Store.formatCurrency;
         var posColor = cf.netPosition >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
         var netColor = cf.netThisMonth >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
@@ -233,7 +233,7 @@ var Dashboard = {
 
         return '<div class="cf-block">' +
             '<div class="cf-block-head">' +
-            '<h2>💹 회사 자금 흐름</h2>' +
+            '<h2>💹 회사 자금 흐름</h2><a class="btn btn-secondary" href="#costs">매입 등록 · 지급 예상</a>' +
             '<span class="cf-period">' + cf.period.replace('-', '년 ') + '월 기준</span>' +
             '</div>' +
             warn +
@@ -244,7 +244,7 @@ var Dashboard = {
             card('📅 이번 달 현금', (cf.netThisMonth >= 0 ? '+' : '') + f(cf.netThisMonth), netColor,
                 '입금 ' + f(cf.inThisMonth) + ' · 지급 ' + f(cf.outThisMonth)) +
             '</div>' +
-            Receipts.render() + ExpenseSheet.render() + VendorReport.view() + forecast +
+            Receipts.render() + ExpenseSheet.render() + forecast + VendorReport.view() + '<details><summary>공사·제작 상세 보기</summary>'+Ops.home()+'</details>' +
             '<div class="cf-cards cf-cards-sub">' +
             card('계약 총액', f(cf.contractAmount), 'var(--text-primary)', cf.siteCount + '개 현장') +
             card('기성 청구 누계', f(cf.billed), 'var(--text-primary)', '입금 ' + f(cf.received)) +

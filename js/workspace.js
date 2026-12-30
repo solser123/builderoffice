@@ -1,8 +1,8 @@
 var Workspace = {
     groups:[
-        ['홈','dashboard'],['현장','sites','workinput','materials','safety'],
-        ['제작·납품','operations'],['견적·계약·기성','estimates','contracts','billings'],['인사·노무','personnel'],
-        ['회계·세무','costs','cash','tax','inbox'],['문서·결재','documents','templates','approvals'],['설정','team']
+        ['홈','dashboard'],['현장관리','sites','workinput','materials','estimates','contracts','billings'],
+        ['제작·납품','operations'],['경리·자금','costs','inbox','cash','tax'],
+        ['직원관리','personnel','team'],['문서·안전','documents','templates','safety','approvals']
     ],
     draw:function(){
         var html='',sub='',current=App.currentPage;

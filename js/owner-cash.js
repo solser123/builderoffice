@@ -26,11 +26,13 @@ var OwnerCash={
             if(c.approvalStatus!=='승인'||c.paymentStatus==='지급완료')return;
             var dateOK=TradeBook.dateOK(c.dueDate);
             var reason=c.paymentStatus==='홀딩'?'홀딩':!dateOK?'지급일 미정':c.dueDate.slice(0,7)<month?'이전 월 미지급':'';
-            if(reason&&(!dateOK||c.dueDate.slice(0,7)<=month))review.push([(c.dueDate||'')+' '+(c.vendor||'')+' '+(c.name||''),c.siteName,Number(c.amount)||0,reason]);
+            if(reason&&!(reason==='지급일 미정'&&!plan&&c.paymentStatus==='미지급'&&c.date?.startsWith(month)&&typeof PurchaseFlow!=='undefined')&&(!dateOK||c.dueDate.slice(0,7)<=month))review.push([(c.dueDate||'')+' '+(c.vendor||'')+' '+(c.name||''),c.siteName,Number(c.amount)||0,reason]);
             if(c.paymentStatus!=='미지급')return;
             if(!TradeBook.dateOK(c.dueDate)){undated++;return;}
             if(!plan&&c.dueDate.startsWith(month)){scheduled+=Number(c.amount)||0;rows.push({date:c.dueDate,vendor:c.vendor,kind:c.expenseClass,site:c.siteName||'본사',label:c.name,text:c.dueDate+' '+(c.name||'비용'),amount:Number(c.amount)||0});}
         });
+        const estimates=!plan&&typeof PurchaseFlow!=='undefined'?PurchaseFlow.cash(month):[];
+        for(const line of estimates){rows.push(line);scheduled+=line.amount}
         var excel=Ledger.data&&TradeBook.ledger===Ledger.data?Ledger.data.taxRows:null;
         var a=TradeBook.build(y,bills,costs,excel,TradeBook.confirmed).auto;
         function tax(i){
@@ -44,7 +46,7 @@ var OwnerCash={
             taxes.push({i:i<3?4:5,name:TaxPlan.fields[i],note:tax(i)==null?"납부액 확인 필요":i===0&&y===TradeBook.year&&TaxPlan.values[m+"_0"]===undefined?"거래 기준 추정":"세금과 보험료 입력표",amount:tax(i)});
             if(tax(i)==null)gaps.push(TaxPlan.fields[i]);else values[i<3?4:5]+=tax(i);
         });
-        return {review,manualPay:tax(3)!=null,payroll,taxes,rows:rows,values:values,gaps:gaps,missing:missing,undated:undated,plan:!!plan};
+        return {review,estimates,manualPay:tax(3)!=null,payroll,taxes,rows:rows,values:values,gaps:gaps,missing:missing,undated:undated,plan:!!plan};
     },
     render:function(){
         if(!App.isAdminUser())return '';
@@ -52,7 +54,7 @@ var OwnerCash={
         var changes=this.overrides[month]||(this.overrides[month]={});
         this.current=r;
         var html='<section class="bo-sheet"><div class="bo-row"><h2>월말 예상 잔액</h2><input type="month" aria-label="자금 기준월" value="'+month+'" onchange="if(this.value){OwnerCash.month=this.value;App.refreshPage()}"></div><output id="ownerBalance">'+this.summary()+'</output>'+
-            (r.plan?'중앙 경리에 배정된 입금과 지출을 사용합니다. 앱 비용은 다시 더하지 않습니다.':'승인된 미지급 비용 중 지급 예정일이 이달인 건만 집계합니다. 지급일 미정 '+r.undated+'건 · 홀딩 제외. 월초 잔액과 입금액은 직접 입력하세요.')+
+            (r.plan?'중앙 경리에 배정된 입금과 지출을 사용합니다. 앱 비용은 다시 더하지 않습니다.':'지급월 기준 · 미확정 예상 '+r.estimates.length+'건 포함 · 홀딩 제외. 월초 잔액과 입금액은 직접 입력하세요.')+
             '<details><summary>계산 내역과 중복 항목 조정</summary><p>급여는 해당 월 공수로 계산한 실수령액입니다. 세금과 보험료는 세금 화면에 입력한 금액을 사용합니다. 이미 지출 계획에 포함된 항목은 아래에서 제외하세요. 직접 입력하면 해당 항목의 합계를 대체합니다. 새로고침하면 보정값이 사라집니다.</p><div class="bo-row">';
         this.labels.forEach((label,i)=>{
             html+='<label>'+label+' (원)<input type="number" step="1" placeholder="'+(r.values[i]==null?'미확정':r.values[i].toLocaleString())+'" value="'+(changes[i]??'')+'" oninput="OwnerCash.edit(this,'+i+')"></label>';
@@ -84,7 +86,7 @@ var OwnerCash={
         });
         if(o[3]===undefined&&r.missing)missing.push('단가 누락 '+r.missing+'명');
         r.gaps.forEach(f=>{if(o[TaxPlan.fields.indexOf(f)<3?4:5]===undefined)missing.push(f);});
-        if((o[0]===undefined?r.values[0]:o[0])==null)return '월초 잔액을 입력하세요 · 확인된 거래 순증감 '+sum.toLocaleString('ko-KR')+'원 · 미확정 '+missing.join(', ');
+        if((o[0]===undefined?r.values[0]:o[0])==null)return '월초 잔액을 입력하세요 · 예상 순증감 '+sum.toLocaleString('ko-KR')+'원 · 미확정 '+missing.join(', ');
         return (missing.length?'입력분 기준 잠정 잔액 ':'예상 잔액 ')+sum.toLocaleString('ko-KR')+'원'+(missing.length?' · 미확정 '+missing.join(', '):'')+' · 중복 지출 확인 필요';
     }
 };
@@ -191,7 +193,7 @@ var ExpenseSheet={
     money:function(n){return n==null?'미확정':n.toLocaleString('ko-KR')+'원';},
     card:function(){
         var d=this.data();
-        return '<button type="button" id="expensesButton" class="cf-card cf-clickable" aria-controls="expensesReport" aria-expanded="'+this.expanded+'" onclick="ExpenseSheet.toggle()"><span class="cf-label">📤 나갈 돈 · '+OwnerCash.month+'</span><strong class="cf-value">'+this.money(d.total)+'</strong><span class="cf-sub">'+(d.missing?'미확정 '+d.missing+'건 · ':'')+'지출명세서 '+(this.expanded?'닫기 ↑':'보기 →')+'</span></button>';
+        return '<button type="button" id="expensesButton" class="cf-card cf-clickable" aria-controls="expensesReport" aria-expanded="'+this.expanded+'" onclick="ExpenseSheet.toggle()"><span class="cf-label">📤 나갈 돈 예상 · '+OwnerCash.month+'</span><strong class="cf-value">'+this.money(d.total)+'</strong><span class="cf-sub">'+(d.missing?'미확정 '+d.missing+'건 · ':'')+'지출명세서 '+(this.expanded?'닫기 ↑':'보기 →')+'</span></button>';
     },
     toggle:function(){
         if(!App.isAdminUser())return;

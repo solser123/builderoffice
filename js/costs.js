@@ -51,7 +51,7 @@ var Costs = {
             panes += '<div class="tab-content ' + (on ? 'active' : '') + '">' + body + '</div>';
         }
 
-        return this._renderStatCards(stats) +
+        return (App.isAdminUser()?'<details class="bo-sheet cost-status"><summary>기존 비용 장부 · 승인 및 지급 현황</summary>'+this._renderStatCards(stats)+'</details>':this._renderStatCards(stats)) +
             '<div class="card">' +
             '<div class="tab-nav">' + navs + '</div>' +
             panes +

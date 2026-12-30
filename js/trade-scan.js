@@ -71,14 +71,14 @@ var TradeScan={
                 }
                 let raw=lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(' ')).join('\n');
                 let note='';
-                if((!raw||(!/\d{3}/.test(raw)&&raw.length<60))&&ocr){
+                if((!raw||(!/\d{3}/.test(raw)&&raw.length<60)||(/거래명세|세금계산서/.test(file.name)&&raw.length<140&&!/합계|공급가액/.test(raw)))&&ocr){
                     if(!window.Tesseract)await TimeSheet.script('tesseract.min.js');
                     if(!worker)worker=await Tesseract.createWorker('kor',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.wasm.js',langPath:base.slice(0,-1),workerBlobURL:false});
                     const canvas=document.createElement('canvas'),size=page.getViewport({scale:1});
                     const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(size.width,size.height))});
                     canvas.width=viewport.width;canvas.height=viewport.height;
                     await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
-                    raw=(await worker.recognize(canvas)).data.text;
+                    raw=[raw,(await worker.recognize(canvas)).data.text].filter(Boolean).join('\n');
                     note='스캔 · 검토 필요';
                 }
                 add(i+'쪽',raw,note||(!raw?'이미지 · 미집계':''));
@@ -99,6 +99,7 @@ var TradeScan={
             '<small>거래처와 금액을 확인하고 증빙함 저장을 누르면 이미지와 숫자가 등록됩니다. 장부 반영은 증빙함에서 진행하세요. 원본은 서버에 저장되지 않습니다. 미저장 목록은 새로고침 시 사라집니다. 검토함은 제작·납품에서 다시 열 수 있습니다.</small>'+
             '<p id="tradeStatus" role="status"></p><div id="tradeTotals"></div><div id="tradeReview"></div>';
         content.prepend(box);
+        PurchaseFlow.paint(box);
         const input=box.querySelector('#tradeFiles'),status=box.querySelector('p[role]'),clear=box.querySelector('button');
         clear.onclick=()=>{box.rowsData=[];status.textContent='';this.draw(box)};
         const zone=box.querySelector('.bo-drop');
@@ -122,24 +123,35 @@ var TradeScan={
                                 Object.assign(row,{proof:true,preview:raw,method:note?'OCR':/\.xls/i.test(file.name)?'표':'문자'},proof||DirectProof.parse(raw,file.name,row));
                                 if(row.kind==='기타')row.kind='기타 증빙';
                             }else if(note)row.type='검토';
+                            if(['costs','inbox'].includes(App.currentPage))PurchaseFlow.prepare(row,raw,Store.getToday());
                             batch.push({...row,page,file:file.name,note,sourceFile:file});
                             status.textContent=file.name+' · '+page+' 확인 중…';
                         },ocr,()=>this.panel===box);
                         for(const row of batch){
                             row.multi=batch.length>1;
+                            if(row.proof){
+                                const hash=await DirectProof.fileKey(row);
+                                row.sourceId=hash;
+                                if(box.rowsData.some(x=>x.sourceId===hash)){issues.push(file.name+' · 이미 목록에 있습니다.');continue}
+                            }
                             const prior=box.rowsData.find(x=>!x.sourceFile&&x.file===row.file&&x.page===row.page&&x.amount===row.amount&&x.date===row.date&&x.vendor===row.vendor&&x.name===row.name);
                             if(prior)Object.assign(prior,row);else box.rowsData.push(row);
                         }
                     }catch(e){issues.push(file.name+' 읽기 실패 · 파일 형식, 크기(50MB), 암호를 확인하세요.')}
                     if(this.panel!==box)return;
                 }
-                status.textContent=box.rowsData.length+'쪽·시트 확인　'+issues.join(' / ');
+                if(App.currentPage==='costs'&&files.length&&box.rowsData.length){
+                    const recent=box.rowsData.at(-1);
+                    if(recent?.proof&&recent.type==='지출'&&TradeBook.dateOK(recent.date))PurchaseFlow.month=recent.date.slice(0,7);
+                }
+                status.textContent=box.rowsData.length+'건 확인　'+issues.join(' / ');
                 this.draw(box);
             }finally{input.value='';input.disabled=clear.disabled=false}
         };
     },
     draw(box){
-        const expanded=box.querySelector('details')?.open;
+        PurchaseFlow.paint(box);
+        const expanded=box.querySelector('#tradeReview details')?.open;
         const totals=box.querySelector('#tradeTotals'),review=box.querySelector('#tradeReview');
         totals.replaceChildren();review.replaceChildren();
         if(!box.rowsData.length)return;
@@ -149,6 +161,7 @@ var TradeScan={
         const summary=document.createElement('summary');excluded.append(summary);
         const amount=n=>n?n.toLocaleString('ko-KR')+'원':'자료 없음';
         let count=0;const ready=[];
+        const proofNotes=PurchaseFlow.view(Store.getToday().slice(0,7)).notes;
         for(const r of box.rowsData){
             if(r.jobs){
                 const group=document.createElement('details');group.open=true;
@@ -178,9 +191,9 @@ var TradeScan={
                 r.type==='지출'&&costs.some(c=>c.date===r.date&&+c.amount===r.amount);
             const duplicate=valid&&seen.has(key);
             if(valid)seen.add(key);
-            const included=valid&&!duplicate&&(!r.proof||!DirectProof.problem(r));
+            const included=valid&&!duplicate&&!r.hold&&(!r.proof||!DirectProof.problem(r));
             if(included){
-                if(r.proof&&!r.busy&&!r.saved&&r.sourceFile)ready.push(r);
+                if(r.proof&&!r.busy&&!r.saved&&r.sourceFile&&!proofNotes.has(r))ready.push(r);
                 const group=r.date.slice(0,7)+' · '+(r.vendor||'거래처 미확인');
                 if(!groups.has(group))groups.set(group,{청구:0,지출:0,견적:0});
                 groups.get(group)[r.type]+=r.amount;
@@ -206,6 +219,8 @@ var TradeScan={
                 else el.type=type;
                 el.value=r[k]??'';
                 el.onchange=()=>{
+                    if(k==='amount')r.hold=false;
+                    if(k==='type')r.directionGuess=false;
                     r[k]=type==='number'?(el.value===''?null:Number(el.value)):el.value.trim();
                     if(r.proof&&['supply','tax'].includes(k)&&!r.amount&&r.supply!=null&&r.tax!=null)r.amount=r.supply+r.tax;
                     this.draw(box);
@@ -216,7 +231,7 @@ var TradeScan={
                 const reviewBtn=document.createElement('button');reviewBtn.className='btn btn-secondary';reviewBtn.textContent='주문에 연결';
                 reviewBtn.onclick=()=>Ops.attach(r);fields.append(reviewBtn);
             }
-            if(r.proof&&r.sourceFile)DirectProof.controls(box,r,line,fields,duplicate);
+            if(r.proof&&r.sourceFile)DirectProof.controls(box,r,line,fields,duplicate||proofNotes.has(r));
             if(included&&!linked&&r.type!=='견적'&&!r.saved&&(!r.proof||r.kind==='거래명세서')){
                 const btn=document.createElement('button');btn.className='btn btn-primary';
                 btn.textContent=r.type==='청구'?'기성청구 작성':'비용 작성';

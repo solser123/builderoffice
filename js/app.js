@@ -13,13 +13,13 @@ var App = {
         dashboard: { title: '대시보드', icon: '📊', module: function () { return Dashboard; } },
         sites: { title: '현장 관리', icon: '🏗️', module: function () { return Sites; } },
         workinput: { title: '일일 입력', icon: '📝', module: function () { return WorkInput; } },
-        costs: { title: '비용 관리', icon: '💰', module: function () { return Costs; } },
+        costs: { title: '매입·비용', icon: '💰', module: function () { return Costs; } },
         personnel: { title: '인원 관리', icon: '👷', module: function () { return Personnel; } },
         materials: { title: '자재 관리', icon: '📦', module: function () { return Materials; } },
         safety: { title: '안전 관리', icon: '🦺', module: function () { return Safety; } },
         operations: { title:'공사·제작납품', adminOnly:true, module:function(){return Ops;} },
         templates: { title: '공용 양식함', module: function () { return OfficeFiles; } },
-        inbox: { title: '메일 증빙함', module: function () { return OfficeFiles; }, adminOnly: true },
+        inbox: { title: '증빙함', module: function () { return OfficeFiles; }, adminOnly: true },
         documents: { title: '문서 관리', icon: '📂', module: function () { return Documents; } },
         approvals: { title: '승인함', icon: '✅', module: function () { return Approvals; } },
         // 수주 흐름: 견적 → 계약 → 기성
@@ -141,7 +141,7 @@ var App = {
     },
 
     renderLogin: function () {
-        VendorReport.reset(); Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
+        PurchaseFlow.reset(); VendorReport.reset(); Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
         document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
@@ -207,9 +207,17 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = page.module();
         var content = document.getElementById('pageContent');
+        if(['dashboard','costs','inbox'].includes(this.currentPage))PurchaseFlow.connect();
         var oldScan=document.getElementById('tradePanel');
         content.innerHTML = Workspace.draw() + mod.render();
         TradeScan.mount(content,oldScan);
+        const scan=content.querySelector('#tradePanel'),links=content.querySelector('.bo-sub');
+        if(scan&&links)content.prepend(links);
+        if(scan&&!['costs','inbox','operations'].includes(this.currentPage)){
+            const tools=document.createElement('details');
+            tools.className='bo-sheet';tools.innerHTML='<summary>파일로 자동 입력</summary>';
+            scan.before(tools);tools.append(scan);
+        }
         if((mod===Ops&&!Ops.state||mod===Dashboard&&App.isAdminUser()&&Ops.user!==this.currentUser)&&!Ops.busy)Ops.load();
         if(mod===OfficeFiles)OfficeFiles.reload();
         window.scrollTo(0, 0);

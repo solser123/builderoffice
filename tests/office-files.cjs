@@ -74,7 +74,9 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
     const manual={...item.data(),at:f.serverTimestamp(),sender:'',vendor:'테스트 업체'};
     await deny(f.setDoc(direct,{...manual,vendor:'x'.repeat(81)}));
     await deny(f.setDoc(direct,{...manual,sender:'demo@example.org'}));
-    await f.setDoc(direct,manual);
+    await deny(f.setDoc(direct,{...manual,category:'매출 · 세금계산서',forecastDue:'paid',forecastSite:'본사'}));
+    await deny(f.setDoc(direct,{...manual,category:'매입 · 거래명세서',forecastDue:'invalid',forecastSite:'본사'}));
+    await f.setDoc(direct,{...manual,category:'매입 · 거래명세서',forecastDue:'2026-12-31',forecastSite:'본사'});
     await deny(f.getDocFromServer(f.doc(all.worker.store,root,'b'.repeat(64))));
     const form='officeFiles/'+c+'/templates/'+item.id;
     await f.setDoc(f.doc(store,form),{name:'demo',date:'',status:'pending',category:'demo',size:6,sender:'',at:f.serverTimestamp()});

@@ -108,3 +108,35 @@ body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:bloc
 .vr-table .vr-detail div{max-width:none}
 .vr-table td.vr-detail,.vr-table td.vr-warn{white-space:normal}
 }
+
+/* 기존 자금 카드와 업로드 영역을 매입 화면에서도 사용 */
+#tradePanel [hidden],#tradePanel:not(.buy-simple) .buy-file,#tradePanel:not(.buy-simple) #buyEdits,
+#tradePanel.buy-simple>.bo-drop>.bo-row,#tradePanel.buy-simple>small{display:none!important}
+#tradePanel .buy-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}
+#tradePanel .buy-cards .cf-card{min-width:0;text-align:left;font-family:inherit}
+#tradePanel .buy-cards .cf-value{overflow-wrap:anywhere}
+#tradePanel #buyForecast>.bo-row{margin-bottom:12px}
+#buyForecast>.bo-row a{margin-left:auto}
+#buyForecast details{max-height:270px;overflow:auto}
+#buyForecast details .bo-row{border-top:1px solid #dce8ef;padding:8px 0;margin:0}
+#tradePanel.buy-simple .bo-drop{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+#tradePanel.buy-simple .bo-drop p{margin:4px 0}
+#tradePanel.buy-simple .buy-file{grid-area:1/2/3/3;cursor:pointer;color:white;display:inline-flex}
+#tradePanel #buyEdits input,#tradePanel #buyEdits select{max-width:100%;min-width:0}
+#buyEdits .trade-line span{flex:1 1 235px;color:var(--text-secondary)}
+#tradePanel #buyEdits .bo-row{align-items:center}
+#tradePanel #buyEdits .bo-row>label{max-width:100%}
+@media(max-width:740px){
+ #tradePanel .buy-cards{grid-template-columns:1fr;gap:6px}
+ #tradePanel .buy-cards .cf-card{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px}
+ #tradePanel .buy-cards .cf-sub{grid-column:1/-1}
+ #tradePanel .buy-cards .cf-value{font-size:17px}
+ #tradePanel.buy-simple .bo-drop{display:block}
+ #tradePanel.buy-simple .buy-file{margin-top:8px}
+}
+#tradePanel .buy-cards .cf-card>*{display:block}
+#tradePanel .buy-cards .cf-value{margin:6px 0}
+#tradePanel #tradeStatus{margin:10px 0}
+#tradePanel.buy-simple .bo-drop h3{margin:0}
+.cost-status summary{cursor:pointer}
+.cost-status .stat-value{font-size:clamp(14px,1.3vw,22px);overflow-wrap:anywhere;white-space:normal}

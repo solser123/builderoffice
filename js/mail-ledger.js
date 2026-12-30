@@ -83,6 +83,13 @@ var MailLedger={
             const vendor=field('거래처','text',x.vendor||''),date=field('증빙일 · 메일 날짜를 확인하세요','date',x.date),due=field(sale?'입금 예정일':'지급 예정일','date');
             const sites=Store.getSites(),cts=Store.getContracts();
             const site=field(sale?'계약 · 현장':'비용 귀속',[['','선택'],...(sale?cts.map(c=>[c.id,[c.title,c.siteName,c.client].filter(Boolean).join(' · ')]):[['hq','본사'],...sites.map(s=>[s.id,s.name])])]);
+            if(!sale){
+                const hint=typeof PurchaseFlow==='undefined'?{}:PurchaseFlow.suggest({date:x.date,vendor:x.vendor},Store.getCosts());
+                const siteName=x.forecastSite||hint.site;
+                site.value=siteName==='본사'?'hq':sites.find(s=>s.name===siteName)?.id||'';
+                if(TradeBook.dateOK(x.forecastDue))due.value=x.forecastDue;
+                else if(x.forecastDue!=='paid'&&hint.due)due.value=hint.due;
+            }
             site.onchange=()=>{if(sale)vendor.value=cts.find(c=>c.id===site.value)?.client||''};
             const category=sale?null:field('원가 항목',Store.COST_CATEGORIES.map(k=>[k,k]),'기타');
             const title=sale?null:field('비용명','text',x.category);
@@ -95,6 +102,7 @@ var MailLedger={
                     due:due.value,mode:mode.value,siteId:loc?.id||'',siteName:loc?.name||ct?.siteName||'',contractId:ct?.id||'',category:category?.value,name:title?.value.trim()};
                 if(!d.vendor||d.vendor.length>80||/[<>]/.test(d.vendor+(d.name||''))||!TradeBook.dateOK(d.date))return msg.textContent='거래처와 거래일을 확인하세요.';
                 if(!old){
+                    if(!sale&&x.forecastDue==='paid')return msg.textContent='이미 지급한 거래입니다. 기존 비용과 연결하세요.';
                     if(!site.value||!d.mode||(!sale&&!d.name))return msg.textContent='현장 또는 본사, 비용명, 부가세 처리를 확인하세요.';
                     if((d.mode==='tax'&&!(Number.isSafeInteger(x.tax)&&x.tax>0&&x.tax<=x.total))||(d.mode==='zero'&&x.tax))return msg.textContent='이미지 확인에서 세액을 먼저 확인하세요.';
                     if(matches.some(r=>(sale?r.billDate:r.date)===d.date&&this.vendor(r,sale).replace(/\s/g,'')===d.vendor.replace(/\s/g,'')))return msg.textContent='같은 날짜·거래처·금액 거래가 있습니다. 기존 거래를 확인하세요.';
