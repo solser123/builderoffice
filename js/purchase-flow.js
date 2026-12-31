@@ -179,12 +179,17 @@ Object.assign(PurchaseFlow,{
         if(!edits){edits=document.createElement('div');edits.id='buyEdits';box.querySelector('#tradeStatus').after(edits)}
         edits.replaceChildren();
         if(!box.rowsData.length)return;
+        const supporting=proof.filter(r=>r.multi&&!r.amount&&!r.saved&&proof.some(a=>a.sourceFile===r.sourceFile&&a.amount>0));
         const actions=document.createElement('div');actions.className='bo-row';edits.append(actions);
         const action=(parent,text,fn,primary=false)=>{
             const btn=document.createElement('button');btn.type='button';btn.className='btn '+(primary?'btn-primary':'btn-secondary');btn.textContent=text;btn.onclick=fn;parent.append(btn);return btn;
         };
+        const paused=proof.filter(x=>x.note==='사진 인식 대기').length;
+        if(paused)action(actions,'사진 '+paused+'쪽 추가 인식',box.readPhotos);
+        if(supporting.length)action(actions,(box.showSupport?'접기':'금액 미인식 페이지 보기')+' · '+supporting.length+'쪽',()=>{box.showSupport=!box.showSupport;this.paint(box)});
         const saveable=[];
         for(const r of proof){
+            if(!box.showSupport&&!r.editing&&supporting.includes(r))continue;
             const row=d.rows.find(x=>x.source===r),issue=d.notes.get(r),problem=DirectProof.problem(r);
             const section=document.createElement('section');section.row=r;section.className='trade-line';
             const top=document.createElement('div');top.className='bo-row';

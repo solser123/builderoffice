@@ -62,6 +62,15 @@ const deny=p=>assert.rejects(p,e=>['permission-denied','storage/unauthorized'].i
     ctx.Store.getBillings=()=>[sale];ctx.Store.getCosts=()=>[cost];
     const group=mail.summary((await f.getDocs(f.collection(store,root))).docs.map(r=>r.data())).groups[0];
     assert.equal(group.open,220);assert.equal(group.sell,110);assert.equal(group.input,20);assert.equal(group.output,10);
+    const liveStore=Function(require('fs').readFileSync(__dirname+'/../js/store.js','utf8')+';return Store')();
+    ctx.Store.billingBalance=liveStore.billingBalance;
+    ctx.TradeBook=load('trade-book','TradeBook');
+    const desk=load('accounting-desk','AccountingDesk');
+    const [row]=desk.posted('2026-12',[sale],[cost,{...cost,approvalStatus:'대기'}]);
+    assert.deepEqual([row.open,row.due,row.cost,row.input,row.output],[110,220,200,20,10]);
+    const [paid]=desk.posted('2026-12',[{...sale,paidAmount:60}],[{...cost,paymentStatus:'지급완료'}]);
+    assert.deepEqual([paid.open,paid.due,paid.cost],[50,0,200]);
+    console.log('확정 → 대표 화면 미수·미지급·원가·매입매출세액·부분입금 통과');
     const tax=load('trade-book','TradeBook').build(2026,[sale],[cost],null,false);
     assert.equal(tax.rows[11].input,20);assert.equal(tax.rows[11].output,10);
     console.log('메일 → 현장 매입·미지급 / 매출 기성 / 거래처별 집계 / 부가세 / 중복 차단 통과');

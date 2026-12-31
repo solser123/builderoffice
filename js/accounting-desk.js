@@ -1,4 +1,34 @@
 var AccountingDesk={
+    posted(month,bills,costs){
+        const groups=new Map();
+        const add=(r,sale)=>{
+            const date=r.taxDate||(sale?r.billDate:r.date);
+            if(!TradeBook.dateOK(date)||!date.startsWith(month))return;
+            const key=r.siteId||r.siteName||(sale?'미배정':'본사');
+            if(!groups.has(key))groups.set(key,{name:r.siteName||(sale?'미배정':'본사'),bills:[],costs:[]});
+            groups.get(key)[sale?'bills':'costs'].push(r);
+        };
+        bills.filter(b=>b.billDate&&b.status!=='취소').forEach(b=>add(b,true));
+        costs.filter(c=>c.approvalStatus==='승인').forEach(c=>add(c,false));
+        return [...groups.values()].map(g=>{
+            const v=TradeBook.build(+month.slice(0,4),g.bills,g.costs,null,false).rows[+month.slice(5)-1];
+            const open=g.bills.reduce((n,b)=>n+Store.billingBalance(b),0);
+            const due=g.costs.reduce((n,c)=>n+(c.paymentStatus==='미지급'?Number(c.amount):0),0);
+            const unknown=g.costs.some(c=>!['tax','zero','blocked'].includes(c.vatMode)||c.vatMode==='tax'&&!Number.isSafeInteger(c.vatAmount));
+            return {...v,name:g.name,open,due,cost:unknown?null:v.costs-v.input};
+        });
+    },
+    home(month){
+        if(!App.isAdminUser())return '';
+        const rows=this.posted(month,Store.getBillings(),Store.getCosts());
+        const fmt=PurchaseFlow.money,sum=k=>rows.reduce((n,r)=>n+r[k],0);
+        const tax=r=>r.review||r.approx?'세액 확인':fmt(r.output-r.input);
+        const tr=r=>'<tr><td>'+Store.escapeHtml(r.name)+'</td>'+[fmt(r.sales),fmt(r.open),fmt(r.costs),fmt(r.due),r.cost==null?'확인 필요':fmt(r.cost),fmt(r.output),fmt(r.input),tax(r)].map(v=>'<td class="amount">'+v+'</td>').join('')+'</tr>';
+        return '<section class="cf-section" id="postedFinance"><div class="cf-section-head"><h3>'+month+' 현장별 확정 장부</h3><a href="#costs">통합 경리 →</a></div>'+
+            (rows.length?'<div class="table-container" style="overflow:auto"><table style="white-space:nowrap;width:100%"><thead><tr>'+['현장','매출','받을 돈','매입','미지급','원가','매출세액','매입공제','부가세 차액'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(tr).join('')+
+            tr({name:'합계',...Object.fromEntries(['sales','open','costs','due','output','input','review','approx'].map(k=>[k,sum(k)])),cost:rows.some(r=>r.cost==null)?null:sum('cost')})+
+            '</tbody></table></div><small>증빙일 기준 · 매입·매출은 세액 포함, 원가는 공제 매입세액 제외. 받을 돈과 미지급은 해당 월 거래의 현재 잔액입니다. 홀딩은 제외합니다. 부가세 차액은 신고 전 참고용입니다. 미확인 '+sum('review')+'건 · 추정 '+sum('approx')+'건</small>':'이달 확정된 거래가 없습니다.')+'</section>';
+    },
     render(){
         const part=(id,title,html)=>'<details class="bo-sheet desk-section" id="desk-'+id+'" '+(document.getElementById('desk-'+id)?.open?'open':'')+'><summary>'+title+'</summary>'+html+'</details>';
         return '<section id="siteJournal" class="bo-sheet"></section>'+

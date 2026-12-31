@@ -44,7 +44,12 @@ var MailLedger={
             if(existing){
                 const r=b.data();
                 if(!r||r.mailLinked||Number(sale?r.billAmount:r.amount)!==m.total||(sale?r.billDate:r.date)!==d.date||this.vendor(r,sale)!==d.vendor)stale();
-                tx.update(target,{mailLinked:true});
+                const patch={mailLinked:true};
+                if(d.mode&&d.mode!=='review'){
+                    if(r.vatMode&&r.vatMode!=='review'&&!(r.vatMode==='tax'&&r.vatAmount==null))stale();
+                    Object.assign(patch,{vatMode:d.mode,vatAmount:d.mode==='tax'?m.tax:null});
+                }
+                tx.update(target,patch);
             }else{
                 if(b.exists())stale();
                 const now=new Date().toISOString(),r={id,mailLinked:true,siteId:d.siteId,siteName:d.siteName,
@@ -98,24 +103,32 @@ var MailLedger={
             site.onchange=()=>{if(sale&&!vendor.value)vendor.value=cts.find(c=>c.id===site.value)?.client||''};
             const category=sale?null:field('원가 항목',Store.COST_CATEGORIES.map(k=>[k,k]),typeof AccountingDesk==='undefined'?'기타':AccountingDesk.account(x,false));
             const title=sale?null:field('비용명','text',x.category);
-            const mode=field('부가세 처리',[['','선택'],['tax',sale?'과세 매출':'공제 확인한 매입'],['zero','세액 없음'],...(!sale?[['blocked','불공제']]:[])]);
-            prior.onchange=()=>{for(const l of [...area.children].slice(2))l.style.display=prior.value?'none':'block'};
+            const mode=field('부가세 처리',[['','선택'],['tax',sale?'과세 매출':'공제 확인한 매입'],['zero','세액 없음'],['review','세액 미확인 · 추후 확인'],...(!sale?[['blocked','불공제']]:[])]);
+            if(x.tax==null)mode.value='review';
+            prior.onchange=()=>{
+                const old=matches.find(r=>r.id===prior.value);
+                const locked=old&&old.vatMode&&old.vatMode!=='review'&&!(old.vatMode==='tax'&&old.vatAmount==null);
+                for(const l of [...area.children].slice(2))l.style.display=old?'none':'block';
+                mode.parentElement.style.display=locked?'none':'block';
+                mode.value=locked||x.tax==null?'review':'';
+            };
             form.onsubmit=async e=>{
                 e.preventDefault();const old=matches.find(r=>r.id===prior.value),ct=sale&&cts.find(c=>c.id===site.value);
                 const loc=sites.find(s=>s.id===(sale?ct?.siteId:site.value));
                 const d={kind:kind.value,vendor:old?this.vendor(old,sale):vendor.value.trim(),date:old?(sale?old.billDate:old.date):date.value,
                     due:due.value,mode:mode.value,siteId:loc?.id||'',siteName:loc?.name||ct?.siteName||'',contractId:ct?.id||'',category:category?.value,name:title?.value.trim()};
                 if(!d.vendor||d.vendor.length>80||/[<>]/.test(d.vendor+(d.name||''))||!TradeBook.dateOK(d.date))return msg.textContent='거래처와 거래일을 확인하세요.';
+                if(!d.mode)return msg.textContent='부가세 처리를 선택하세요.';
+                if((d.mode==='tax'&&!(Number.isSafeInteger(x.tax)&&x.tax>0&&x.tax<=x.total))||(d.mode==='zero'&&x.tax))return msg.textContent='이미지 확인에서 세액을 먼저 확인하세요.';
                 if(!old){
                     if(!sale&&x.forecastDue==='paid')return msg.textContent='이미 지급한 거래입니다. 기존 비용과 연결하세요.';
                     if(!site.value||!d.mode||(!sale&&!d.name))return msg.textContent='현장 또는 본사, 비용명, 부가세 처리를 확인하세요.';
-                    if((d.mode==='tax'&&!(Number.isSafeInteger(x.tax)&&x.tax>0&&x.tax<=x.total))||(d.mode==='zero'&&x.tax))return msg.textContent='이미지 확인에서 세액을 먼저 확인하세요.';
                     if(matches.some(r=>(sale?r.billDate:r.date)===d.date&&this.vendor(r,sale).replace(/\s/g,'')===d.vendor.replace(/\s/g,'')))return msg.textContent='같은 날짜·거래처·금액 거래가 있습니다. 기존 거래를 확인하세요.';
                     if(sale&&ct.amount&&Store.getBillings().filter(r=>r.contractId===ct.id).reduce((s,r)=>s+Number(r.billAmount),x.total)>Number(ct.amount))return msg.textContent='계약액 초과입니다. 기성청구에서 계약을 확인하세요.';
                 }
                 if(!confirm(d.vendor+' · '+d.date+' · '+x.total.toLocaleString('ko-KR')+'원 '+(old?'기존 거래에 연결':sale?'매출 청구 등록':'매입 승인 및 미지급 등록')+'하시겠습니까?'))return;
                 const btn=form.querySelector('button');btn.disabled=true;
-                try{await this.commit(box,x,d,prior.value);dialog.close();App.showToast('장부에 연결했습니다.','success')}
+                try{await this.commit(box,x,d,prior.value);dialog.close();if(typeof OwnerCash!=='undefined')OwnerCash.month=d.date.slice(0,7);App.showToast('확정한 거래가 대표 화면에 연결됩니다.','success')}
                 catch(err){msg.textContent=err.message;btn.disabled=false}
             };
         };

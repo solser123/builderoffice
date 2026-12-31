@@ -30,7 +30,7 @@ var TradeScan={
         const type=!amount||!date?'검토':kind==='견적'?'견적':kind==='지출증빙'||/플랜트팩토리/.test(vendor)?'지출':ours&&vendor?'청구':'검토';
         return {kind,amount,date,vendor:type==='지출'?(/플랜트팩토리/.test(supplier)?'':supplier):vendor,name,type,evidence,vat:vat?vat[2]:'미확인'};
     },
-    async read(file,add,ocr,alive){
+    async read(file,add,ocr,alive,quick=false){
         const base=new URL('js/import-lib/',document.baseURI).href;
         if(file.size>50*1024*1024)throw Error('50MB 초과');
         if(/\.xml$/i.test(file.name)){
@@ -58,7 +58,7 @@ var TradeScan={
         const lib=await import('./import-lib/pdf.min.mjs');
         lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
         const pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
-        let worker;
+        let worker,hasTrade=false;
         try{
             for(let i=1;i<=pdf.numPages&&alive();i++){
                 const page=await pdf.getPage(i),lines=[];
@@ -71,6 +71,7 @@ var TradeScan={
                 }
                 let raw=lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(' ')).join('\n');
                 let note='';
+                if(quick&&hasTrade&&!raw.trim()&&ocr){add(i+'쪽','','사진 인식 대기');page.cleanup();continue}
                 if((!raw||(!/\d{3}/.test(raw)&&raw.length<60)||(/거래명세|세금계산서/.test(file.name)&&raw.length<140&&!/합계|공급가액/.test(raw)))&&ocr){
                     if(!window.Tesseract)await TimeSheet.script('tesseract.min.js');
                     if(!worker)worker=await Tesseract.createWorker('kor',1,{workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.wasm.js',langPath:base.slice(0,-1),workerBlobURL:false});
@@ -81,6 +82,7 @@ var TradeScan={
                     raw=[raw,(await worker.recognize(canvas)).data.text].filter(Boolean).join('\n');
                     note='스캔 · 검토 필요';
                 }
+                if(/거래명세|세금계산서/.test(raw.replace(/\s/g,''))&&/합계|공급가액/.test(raw.replace(/\s/g,'')))hasTrade=true;
                 add(i+'쪽',raw,note||(!raw?'이미지 · 미집계':''));
                 page.cleanup();
             }
@@ -106,8 +108,9 @@ var TradeScan={
         box.ondragover=e=>{e.preventDefault();zone.classList.add('over')};
         box.ondragleave=e=>{if(!box.contains(e.relatedTarget))zone.classList.remove('over')};
         box.ondrop=e=>{e.preventDefault();zone.classList.remove('over');if(!input.disabled&&!box.saving)load(Array.from(e.dataTransfer.files))};
+        box.readPhotos=()=>load([...new Set(box.rowsData.filter(r=>r.note==='사진 인식 대기').map(r=>r.sourceFile))],true);
         input.onchange=()=>load(Array.from(input.files));
-        const load=async files=>{
+        const load=async (files,full=false)=>{
             if(input.disabled||!files.length)return;
             const ocr=box.querySelector('[type=checkbox]').checked;
             input.disabled=clear.disabled=true;
@@ -126,12 +129,15 @@ var TradeScan={
                             if(['costs','inbox'].includes(App.currentPage))PurchaseFlow.prepare(Object.assign(row,{file:file.name}),raw,Store.getToday());
                             batch.push({...row,page,file:file.name,note,sourceFile:file});
                             status.textContent=file.name+' · '+page+' 확인 중…';
-                        },ocr,()=>this.panel===box);
+                        },ocr,()=>this.panel===box,!full&&App.currentPage==='costs');
                         for(const row of batch){
                             row.multi=batch.length>1;
                             if(row.proof){
                                 const hash=await DirectProof.fileKey(row);
                                 row.sourceId=hash;
+                                const paused=box.rowsData.find(x=>x.sourceId===hash&&x.note==='사진 인식 대기');
+                                if(full&&(!paused||paused.saved||paused.editing))continue;
+                                if(full){Object.assign(paused,row);continue}
                                 if(box.rowsData.some(x=>x.sourceId===hash)){issues.push(file.name+' · 이미 목록에 있습니다.');continue}
                             }
                             const prior=box.rowsData.find(x=>!x.sourceFile&&x.file===row.file&&x.page===row.page&&x.amount===row.amount&&x.date===row.date&&x.vendor===row.vendor&&x.name===row.name);
@@ -141,7 +147,7 @@ var TradeScan={
                     if(this.panel!==box)return;
                 }
                 if(App.currentPage==='costs'&&files.length&&box.rowsData.length){
-                    const recent=box.rowsData.at(-1);
+                    const recent=box.rowsData.slice().reverse().find(r=>r.proof&&r.amount&&TradeBook.dateOK(r.date))||box.rowsData.at(-1);
                     if(recent?.proof&&['청구','지출'].includes(recent.type)&&TradeBook.dateOK(recent.date))PurchaseFlow.month=recent.date.slice(0,7);
                 }
                 status.textContent=box.rowsData.length+'건 확인　'+issues.join(' / ');
