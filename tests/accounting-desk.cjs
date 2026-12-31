@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const Store={getSites:()=>[{name:'현장A'},{name:'현장B'}],getContracts:()=>['현장A','현장B'].map(siteName=>({siteName,client:'원청'})),getCosts:()=>[],COST_CATEGORIES:['기타','운송비']};
+const [desk,flow]=Function('Store','TradeBook','DirectProof',['purchase-flow','accounting-desk'].map(n=>require('fs').readFileSync('js/'+n+'.js','utf8')).join('\n')+';return [AccountingDesk,PurchaseFlow]')(Store,{dateOK:d=>!!d},{problem:()=>''});
+const r={proof:true,type:'청구',vendor:'원청',date:'2026-12-01',amount:1100,tax:100,kind:'거래명세서'};
+assert.equal(desk.site(r,true),'');
+assert.equal(desk.site({...r,file:'현장A 현장B'},true),'');
+const result=flow.calculate('2026-12',[],[],[{...r,file:'현장A 제작'},{...r,file:'현장B 제작'},{...r,file:'현장A 제작',kind:'세금계산서'}],true);
+assert.equal(result.total(result.buy),2200);
+assert.deepEqual(desk.journal({...result.buy[0],sale:true}),['외상매출금 1,100원','제작매출 1,000원 + 부가세예수금 100원']);
+assert.match(desk.journal({source:{file:'운송'},amount:100})[0],/운송비.*세액 확인/);
+console.log('현장 분리, 중복 대조, 분개 검증 통과');

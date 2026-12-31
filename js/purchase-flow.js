@@ -50,6 +50,7 @@ var PurchaseFlow={
         if(!r.proof)return;
         const t=DirectProof.norm(raw),name=this.norm(r.file);
         if(/단위[:：]?(천|만|백만)원/.test(t)||/수정세금계산서|취소분|마이너스/.test(t)){r.hold=true;return}
+        if(r.type==='검토'&&/매출/.test(name)&&!/매입/.test(name)){r.type='청구';r.directionGuess=true}
         if(r.type==='검토'&&r.kind==='거래명세서'&&!/매출|납품서|청구서|플랜트팩토리/.test(name)&&!/(공급자|발행자)[:：]?플랜트팩토리/.test(t)&&!this.norm(r.vendor).includes('플랜트팩토리')){
             r.type='지출';r.directionGuess=true;
         }
@@ -57,7 +58,8 @@ var PurchaseFlow={
         if(r.type==='지출'&&r.vendor&&this.norm(r.vendor).includes('플랜트팩토리'))r.type='검토';
     },
     invoice:r=>/계산서/.test(r.kind||r.category||''),
-    calculate(month,costs,records,drafts){
+    calculate(month,costs,records,drafts,sale=false){
+        const type=sale?'청구':'지출';
         const rows=[],notes=new Map(),paired=new Set(),seen=new Set(),existing=new Set();
         const next=this.shift(month,1).slice(0,7);
         const docKey=r=>[this.norm(r.vendor),r.date,r.amount].join('|');
@@ -69,14 +71,15 @@ var PurchaseFlow={
                 state:!payable?c.paymentStatus||'지급 확인':!TradeBook.dateOK(c.dueDate)?'월말 추정':c.approvalStatus==='승인'?'승인 · 미지급':'승인 대기',ledger:true});
             existing.add(docKey(c));
         }
-        const saved=records.filter(x=>x.status!=='ignored'&&!x.linkedId&&x.vendor&&x.category?.startsWith('매입')).map(x=>({...x,kind:x.category,amount:x.total,type:'지출',stored:true}));
-        const all=[...saved,...drafts.filter(x=>x.proof&&!x.saved&&x.type==='지출')];
+        const saved=records.filter(x=>x.status!=='ignored'&&!x.linkedId&&x.vendor&&x.category?.startsWith(sale?'매출':'매입')).map(x=>({...x,kind:x.category,amount:x.total,type,stored:true}));
+        const all=[...saved,...drafts.filter(x=>x.proof&&!x.saved&&x.type===type)];
         const match=(a,b)=>this.norm(a.vendor)===this.norm(b.vendor)&&a.date.slice(0,7)===b.date.slice(0,7);
         // 같은 달의 거래명세서가 먼저 집계되므로 월 합산 계산서도 중복되지 않는다.
         for(const r of all.sort((a,b)=>Number(this.invoice(a))-Number(this.invoice(b)))){
             if(r.hold||DirectProof.problem({...r,vendor:r.vendor||'미확인'})){notes.set(r,'입력 확인');continue}
-            const key=docKey(r),prior=rows.filter(x=>match(x,r));
-            const other=prior.filter(x=>!x.ledger&&this.invoice(x)!==this.invoice(r));
+            const siteName=typeof AccountingDesk==='undefined'?r.site||r.forecastSite||this.suggest(r,costs).site:AccountingDesk.site(r,sale);
+            const key=docKey(r),prior=rows.filter(x=>match(x,r)&&(!siteName||!x.siteName||x.siteName===siteName));
+            const other=prior.filter(x=>!x.ledger&&this.invoice(x.source)!==this.invoice(r));
             const pair=other.find(x=>x.amount===r.amount);
             const combined=other.length>1&&other.reduce((n,x)=>n+x.amount,0)===r.amount;
             if(pair||combined){
@@ -84,16 +87,16 @@ var PurchaseFlow={
                 for(const x of pair?[pair]:other)paired.add(x.source);
                 continue;
             }
-            if(existing.has(key)||seen.has(key)){notes.set(r,'동일 거래 후보 · 합산 제외');continue}
-            if(this.invoice(r)&&prior.length){
-                notes.set(r,'같은 달 매입과 대조 필요 · 합산 제외');continue
+            if((existing.has(key)||seen.has(key))&&prior.some(x=>docKey(x)===key)){notes.set(r,'동일 거래 후보 · 합산 제외');continue}
+            if(this.invoice(r)&&prior.some(x=>x.ledger||!this.invoice(x.source))){
+                notes.set(r,'같은 달 거래과 대조 필요 · 합산 제외');continue
             }
             if(r.sourceId&&records.some(x=>x.id===r.sourceId)){notes.set(r,'이미 등록된 증빙');continue}
             seen.add(key);
             const suggestion=this.suggest(r,costs),term=r.term||r.forecastDue;
             const due=term==='paid'?'':TradeBook.dateOK(term)?term:suggestion.due;
             const state=term==='paid'?'지급 완료':TradeBook.dateOK(term)?'지급일 지정':suggestion.reason;
-            rows.push({source:r,date:r.date,vendor:r.vendor,siteName:r.site||r.forecastSite||suggestion.site,amount:r.amount,due,state,estimate:true,approved:false});
+            rows.push({source:r,date:r.date,vendor:r.vendor,siteName,amount:r.amount,due,state,estimate:true,approved:false});
         }
         const buy=rows.filter(x=>x.date.startsWith(month)),due=rows.filter(x=>x.due.startsWith(month)),later=rows.filter(x=>x.due.startsWith(next));
         const total=rs=>rs.reduce((s,x)=>s+x.amount,0);
@@ -120,27 +123,35 @@ Object.assign(PurchaseFlow,{
             panel=document.createElement('div');panel.id='buyForecast';box.prepend(panel);
             const label=document.createElement('label');label.className='btn btn-primary buy-file';label.htmlFor='tradeFiles';label.textContent='파일 선택';zone.append(label);label.tabIndex=0;label.setAttribute('role','button');label.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();box.querySelector('#tradeFiles').click()}};
         }
-        zone.querySelector('h3').textContent=simple?'거래명세서를 끌어 놓으세요':'거래명세서 · 세금계산서 자동 입력';
-        zone.querySelector('p').textContent=simple?'PDF · 엑셀 · XML · 사진   |   매입 예상액에 바로 반영됩니다.':'PDF · Excel · XML · JPG · PNG 파일을 선택하세요. 견적서·기성청구서·제작대장도 지원합니다.';
+        zone.querySelector('h3').textContent=simple?'매입·매출 자료를 끌어 놓으세요':'거래명세서 · 세금계산서 자동 입력';
+        zone.querySelector('p').textContent=simple?'PDF · 엑셀 · XML · 사진   |   거래명세서와 세금계산서를 현장별로 자동 분개합니다.':'PDF · Excel · XML · JPG · PNG 파일을 선택하세요. 견적서·기성청구서·제작대장도 지원합니다.';
         panel.hidden=!simple;
         const totals=box.querySelector('#tradeTotals'),review=box.querySelector('#tradeReview');
         if(!simple){totals.hidden=review.hidden=false;return}
         const m=this.month||(this.month=Store.getToday().slice(0,7));
         const d=this.view(m),fmt=this.money;
+        const bills=Store.getBillings().filter(b=>b.status!=='취소').map(b=>({...b,
+            date:b.billDate,amount:b.billAmount,vendor:MailLedger.vendor(b,true),approvalStatus:'승인'}));
+        const sales=this.calculate(m,bills,this.records,box.rowsData,true);
+        for(const x of sales.rows){x.sale=true;x.due='';x.state=x.ledger?'청구 등록':'매출 예상'}
+        for(const [r,n] of sales.notes)d.notes.set(r,n);
+        for(const r of sales.paired)d.paired.add(r);
+        d.sales=sales.buy;d.rows.push(...sales.rows);
+        AccountingDesk.draw(d,m);
         const focus=panel.querySelector('details[open]')?.dataset.list;
-        panel.innerHTML='<div class="bo-row"><h2>매입과 지급</h2><input aria-label="매입 기준월" type="month" value="'+m+'"><a href="#inbox">증빙함</a></div><div class="cf-cards buy-cards"></div>';
+        panel.innerHTML='<div class="bo-row"><h2>경리·자금</h2><input aria-label="거래 기준월" type="month" value="'+m+'"><a href="#inbox">증빙함</a></div><div class="cf-cards buy-cards"></div>';
         panel.querySelector('input').onchange=e=>{if(e.target.value){this.month=e.target.value;this.paint(box)}};
         const cards=panel.querySelector('.buy-cards');
-        for(const [k,title,color] of [['buy','이달 매입 예상','var(--accent-primary)'],['due','월말까지 나갈 돈','var(--accent-warning)'],['later','다음 달 지급 예상','var(--accent-success)']]){
+        for(const [k,title,color] of [['buy','이달 매입 예상','var(--accent-primary)'],['sales','이달 매출 예상','var(--accent-success)'],['due','월말까지 나갈 돈','var(--accent-warning)'],['later','다음 달 지급 예상','var(--accent-success)']]){
             const rs=d[k],sum=d.total(rs),ok=d.total(rs.filter(x=>x.approved&&(k==='buy'||!x.estimate)));
             const b=document.createElement('button');b.className='cf-card cf-clickable';b.type='button';
-            b.innerHTML='<span class="cf-label">'+title+' · '+rs.length+'건</span><strong class="cf-value" style="color:'+color+'">'+fmt(sum)+'</strong><span class="cf-sub">승인 '+fmt(ok)+' · 미확정 '+fmt(sum-ok)+'</span>';
+            b.innerHTML='<span class="cf-label">'+title+' · '+rs.length+'건</span><strong class="cf-value" style="color:'+color+'">'+fmt(sum)+'</strong><span class="cf-sub">장부 '+fmt(ok)+' · 미확정 '+fmt(sum-ok)+'</span>';
             const details=document.createElement('details');details.dataset.list=k;details.hidden=true;
             const summary=document.createElement('summary');summary.textContent=title+' 내역 닫기';details.append(summary);
             if(!rs.length)details.append('해당하는 거래가 없습니다.');
             for(const r of rs){
                 const line=document.createElement('div');line.className='bo-row';
-                line.textContent=[r.vendor||'거래처 확인',r.siteName||(!r.ledger?'현장 미정':'본사'),fmt(r.amount),'매입 '+r.date,r.due?'지급 '+r.due:'',r.state].filter(Boolean).join('　');
+                line.textContent=[r.vendor||'거래처 확인',r.siteName||(!r.ledger?'현장 미정':'본사'),fmt(r.amount),(r.sale?'매출 ':'매입 ')+r.date,r.due?'지급 '+r.due:'',r.state].filter(Boolean).join('　');
                 details.append(line);
             }
             details.ontoggle=()=>{details.hidden=!details.open;b.setAttribute('aria-expanded',String(details.open))};
@@ -161,7 +172,7 @@ Object.assign(PurchaseFlow,{
             }
             panel.append(audit);
         }
-        const proof=box.rowsData.filter(r=>r.proof&&r.sourceFile&&r.type==='지출');
+        const proof=box.rowsData.filter(r=>r.proof&&r.sourceFile);
         const other=box.rowsData.length!==proof.length;
         totals.hidden=review.hidden=!other&&!box.advanced;
         let edits=box.querySelector('#buyEdits');
@@ -175,12 +186,12 @@ Object.assign(PurchaseFlow,{
         const saveable=[];
         for(const r of proof){
             const row=d.rows.find(x=>x.source===r),issue=d.notes.get(r),problem=DirectProof.problem(r);
-            const section=document.createElement('section');section.className='trade-line';
+            const section=document.createElement('section');section.row=r;section.className='trade-line';
             const top=document.createElement('div');top.className='bo-row';
             const title=document.createElement('strong');
-            title.textContent=(r.vendor||r.file)+' · '+(r.amount?fmt(r.amount):'금액 확인');
+            title.textContent=(r.type==='청구'?'매출 · ':r.type==='지출'?'매입 · ':'확인 · ')+(r.vendor||r.file)+' · '+(r.amount?fmt(r.amount):'금액 확인');
             const sub=document.createElement('span');
-            sub.textContent=r.saved||[issue||problem||'',r.dateGuess?'작성일 추정':r.date,r.directionGuess?'매입 추정':'',row?.due,row?.state,row?.siteName,d.paired.has(r)?'세금계산서 대조 일치':'',r.method==='OCR'?'사진 인식값 확인':''].filter(Boolean).join(' · ');
+            sub.textContent=r.saved||[issue||problem||'',r.dateGuess?'작성일 추정':r.date,r.directionGuess?'구분 추정':'',row?.due,row?.state,row?.siteName||'미배정',AccountingDesk.account(r,r.type==='청구'),d.paired.has(r)?'세금계산서 대조 일치':'',r.method==='OCR'?'사진 인식값 확인':''].filter(Boolean).join(' · ');
             top.append(title,sub);section.append(top);edits.append(section);
             if(r.saved){const a=document.createElement('a');a.href='#inbox';a.textContent='증빙함에서 확인';top.append(a);continue}
             if(row&&!problem&&!issue&&!r.busy)saveable.push(r);
@@ -194,7 +205,7 @@ Object.assign(PurchaseFlow,{
                 el.value=value??'';el.onchange=()=>{
                     r[k]=type==='number'?(el.value===''?null:Number(el.value)):el.value.trim();
                     if(k==='date')r.dateGuess=false;
-                    if(k==='type')r.directionGuess=false;
+                    if(k==='type'){r.directionGuess=false;r.account='';r.term=''}
                     if(k==='term'&&r.term==='custom')r.term=TradeBook.dateOK(r.date)?this.shift(r.date.slice(0,7),0):Store.getToday();
                     if(k==='amount')r.hold=false;
                     r.editing=true;TradeScan.draw(box);
@@ -203,13 +214,15 @@ Object.assign(PurchaseFlow,{
             };
             field('거래처','vendor',r.vendor,'text');field('작성일','date',r.date,'date');field('합계(원)','amount',r.amount,'number');
             field('구분','type',r.type,'text',[['지출','매입'],['청구','매출'],['검토','보류']]);
-            field('지급 조건','term',r.term==='paid'?'paid':r.term?'custom':'','text',[['','자동 추정'],['custom','날짜 지정'],['paid','이미 지급']]);
+            const sale=r.type==='청구';
+            field('계정','account',AccountingDesk.account(r,sale),'text',AccountingDesk.accounts(sale).map(a=>[a,a]));
+            if(!sale)field('지급 조건','term',r.term==='paid'?'paid':r.term?'custom':'','text',[['','자동 추정'],['custom','날짜 지정'],['paid','이미 지급']]);
             if(r.term&&r.term!=='paid')field('지급일','term',r.term,'date');
             field('현장','site',r.site||row?.siteName,'text',[['','자동 추천'],['본사','본사'],...Store.getSites().map(x=>[x.name,x.name])]);
             field('공급가액','supply',r.supply,'number');field('세액','tax',r.tax,'number');
             action(form,'이미지 확인',async()=>{const old=section.querySelector('canvas');if(old)return old.remove();try{const c=await DirectProof.image(r);c.style.maxWidth='100%';section.append(c)}catch{alert('미리보기를 만들 수 없습니다. 원본을 확인해주세요.')}});
         }
-        if(saveable.length)action(actions,'매입 예상 저장 · '+saveable.length+'건',async()=>{
+        if(saveable.length)action(actions,'분개안 저장 · '+saveable.length+'건',async()=>{
             if(box.saving)return;
             box.saving=true;box.inert=true;let saved=0,dup=0,fail=0;
             try{
@@ -217,8 +230,8 @@ Object.assign(PurchaseFlow,{
                     const row=d.rows.find(x=>x.source===r);
                     if(!DirectProof.valid(box))break;
                     try{
-                        const ok=await DirectProof.store(box,r,{forecastDue:r.term||'',forecastSite:row.siteName||''});
-                        r.saved=ok?'매입 예상 저장 완료':'이미 등록된 증빙';if(ok)saved++;else dup++;
+                        const ok=await DirectProof.store(box,r,{account:AccountingDesk.account(r,row.sale),forecastDue:row.sale?'':r.term||'',forecastSite:row.siteName||''});
+                        r.saved=ok?'분개안 저장 완료':'이미 등록된 증빙';if(ok)saved++;else dup++;
                     }catch{fail++}
                 }
             }finally{

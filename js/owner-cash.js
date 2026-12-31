@@ -16,7 +16,7 @@ var OwnerCash={
             var parts=Object.keys(allocation).filter(s=>s!=='grandTotal'&&allocation[s]>0).map(s=>({site:siteNames.get(s)||'미배정',units:Number(allocation[s])}));
             payroll.push({parts:parts,name:p.name,ins:ins,amount:ins.netPay,note:work.reduce((a,b)=>a+b,0)+'공 × '+Number(p.dailyWage).toLocaleString()+'원 − 공제 '+ins.totalDeduction.toLocaleString()+'원'});
         });
-        var rows=plan?plan.entries.filter(x=>x.amount<0).map(x=>({date:x.date,key:x.key,site:x.site,label:x.label,vendor:'중앙 경리',text:x.date+' '+x.label,amount:-x.amount})):[];
+        var rows=plan?plan.entries.filter(x=>x.amount<0).map(x=>({date:x.date,key:x.key,site:x.site,label:x.label,vendor:'지급 계획',text:x.date+' '+x.label,amount:-x.amount})):[];
         var bills=Store.getBillings(),costs=Store.getCosts(),undated=0,scheduled=0;
         if(plan){
             var source=new Map(costs.map(c=>['cost-'+c.id,c]));
@@ -54,7 +54,7 @@ var OwnerCash={
         var changes=this.overrides[month]||(this.overrides[month]={});
         this.current=r;
         var html='<section class="bo-sheet"><div class="bo-row"><h2>월말 예상 잔액</h2><input type="month" aria-label="자금 기준월" value="'+month+'" onchange="if(this.value){OwnerCash.month=this.value;App.refreshPage()}"></div><output id="ownerBalance">'+this.summary()+'</output>'+
-            (r.plan?'중앙 경리에 배정된 입금과 지출을 사용합니다. 앱 비용은 다시 더하지 않습니다.':'지급월 기준 · 미확정 예상 '+r.estimates.length+'건 포함 · 홀딩 제외. 월초 잔액과 입금액은 직접 입력하세요.')+
+            (r.plan?'지급 계획에 배정된 입금과 지출을 사용합니다. 앱 비용은 다시 더하지 않습니다.':'지급월 기준 · 미확정 예상 '+r.estimates.length+'건 포함 · 홀딩 제외. 월초 잔액과 입금액은 직접 입력하세요.')+
             '<details><summary>계산 내역과 중복 항목 조정</summary><p>급여는 해당 월 공수로 계산한 실수령액입니다. 세금과 보험료는 세금 화면에 입력한 금액을 사용합니다. 이미 지출 계획에 포함된 항목은 아래에서 제외하세요. 직접 입력하면 해당 항목의 합계를 대체합니다. 새로고침하면 보정값이 사라집니다.</p><div class="bo-row">';
         this.labels.forEach((label,i)=>{
             html+='<label>'+label+' (원)<input type="number" step="1" placeholder="'+(r.values[i]==null?'미확정':r.values[i].toLocaleString())+'" value="'+(changes[i]??'')+'" oninput="OwnerCash.edit(this,'+i+')"></label>';
@@ -64,7 +64,7 @@ var OwnerCash={
             var key=JSON.stringify(row);
             html+='<label style="display:block"><input type="checkbox" '+(changes.skip?.has(key+i)?'checked':'')+' onchange="OwnerCash.skip(this,'+i+')"> 제외 · '+Store.escapeHtml(row.text)+' '+row.amount.toLocaleString()+'원</label>';
         });
-        return html+'<a href="#cash">중앙 경리</a> · <a href="#tax">세금과 보험료</a></details></section>';
+        return html+'<a href="#cash">지급 계획</a> · <a href="#tax">세금과 보험료</a></details></section>';
     },
     skip:function(el,i){
         var o=this.overrides[this.month],key=JSON.stringify(this.current.rows[i])+i;
@@ -156,7 +156,7 @@ var ExpenseSheet={
         html+='<output>등록된 이자 합계 '+subtotal(interest)+' · 원금 및 미분리 원리금 제외</output>';
         var banks=new Map();
         b.finance.filter(x=>['은행 이자','대출 이자','대출 원금','원리금 미분리'].includes(x.kind)).forEach(x=>{
-            var bank=x.who&&x.who!=='중앙 경리'?x.who:'은행명 미입력';
+            var bank=x.who&&x.who!=='지급 계획'?x.who:'은행명 미입력';
             if(!banks.has(bank))banks.set(bank,[]);
             banks.get(bank).push(x);
         });

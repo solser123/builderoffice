@@ -1,14 +1,14 @@
 var OfficeFiles={
-    valid:function(box){return box.isConnected&&box.dataset.kind===App.currentPage&&box.company===App.currentUser?.companyId&&(box.dataset.kind==='templates'||App.isAdminUser());},
+    valid:function(box){return box.isConnected&&(box.dataset.kind===App.currentPage||App.currentPage==='costs'&&box.dataset.kind==='inbox')&&box.company===App.currentUser?.companyId&&(box.dataset.kind==='templates'||App.isAdminUser());},
     render:function(){
-        var mail=App.currentPage==='inbox',admin=App.isAdminUser();
+        var mail=['costs','inbox'].includes(App.currentPage),admin=App.isAdminUser();
         if(mail&&!admin)return '';
         var head=mail?'<h2>메일 증빙함</h2><p>원본은 네이버에 보관합니다. 증빙 이미지와 자동 인식한 금액을 대조하세요. 엑셀은 표, XML은 금액 요약으로 표시합니다. 검토 완료는 비용 등록이나 세무 신고에 반영되지 않습니다.</p><small>수집기 연결용 회사 ID　'+Store.escapeHtml(App.currentUser.companyId||'')+' · 사무실 PC에서 별도로 연결해야 합니다. 비밀번호를 이 화면에 입력하지 마세요.</small><details><summary>네이버 단체메일 연결 방법</summary><p>기존 단체메일 주소로 수집기를 실행하고 폴더명은 Enter를 눌러 받은메일함(INBOX)을 선택하세요. 자동 분류된 메일은 해당 폴더를 지정하세요. IMAP과 앱 비밀번호 사용이 가능하면 사무실 PC 수집기가 10분마다 읽습니다. 최초 조회는 최근 3개월입니다.</p><p>IMAP이 없으면 전용 메일함을 ZIP으로 백업해 PC 전용 폴더에 저장하세요. 수집기를 백업 모드로 실행하면 ZIP 속 EML과 개별 EML에서 증빙을 가져옵니다. 메일 백업은 직접 해야 합니다.</p><p>매입·매출은 메일 제목과 파일명 기준의 후보입니다. 링크형 계산서는 직접 확인하세요.</p></details>':
             '<h2>공용 양식함</h2><p>입력한 내용을 회사 양식에 맞춰 파일로 내려받으세요.</p>'+PFWriter.render()+'<hr><h3>자료 입력용 양식</h3>'+
             '<div class="bo-row"><button class="btn btn-primary" onclick="OfficeFiles.sample(0)">공수 입력 엑셀</button><button class="btn btn-secondary" onclick="OfficeFiles.sample(1)">거래명세서 엑셀</button><a href="https://www.law.go.kr/" target="_blank" rel="noopener">국가법령정보센터 · 별표/서식 검색</a></div>'+
             '<p>공수 입력 엑셀은 <a href="#personnel">인사·노무 → 공수 입력</a>에서 불러옵니다. 거래명세서는 아래에서 작성값을 확인합니다.</p>'+
             '<label>거래명세서 양식 확인<input type="file" accept=".xlsx" onchange="OfficeFiles.inspect(this)"></label><output id="checkForm">작성한 거래명세서를 선택하면 합계와 오류 행을 확인합니다.</output>';
-        return '<section class="bo-sheet">'+head+'</section><section class="bo-sheet" id="library" data-kind="'+App.currentPage+'">'+
+        return '<section class="bo-sheet">'+head+'</section><section class="bo-sheet" id="library" data-kind="'+(mail?'inbox':App.currentPage)+'">'+
             (!mail&&admin?'<details><summary>회사 양식 등록</summary><p>회사 구성원이 다운로드할 수 있습니다. 개인정보가 없는 빈 서식만 등록하세요.</p><div class="bo-row"><select aria-label="분류" id="formKind">'+['합의서','법정 서식','계약·기성','인사·노무','안전','경리','기타'].map(x=>'<option>'+x+'</option>').join('')+'</select><input aria-label="양식 파일" id="formFile" type="file" accept=".pdf,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.pptx"><button class="btn btn-primary" onclick="OfficeFiles.add(this)">올리기</button></div><small>PDF, 한글, 워드, 엑셀, PPTX · 20MB 이하</small></details>':'')+
             '<div class="bo-row"><input type="search" id="librarySearch" placeholder="파일명·분류·발신자·거래처·현장 검색" oninput="OfficeFiles.draw()">'+(mail?'<input type="month" aria-label="메일 작성월" id="mailMonth" onchange="OfficeFiles.draw()"><select id="mailType" aria-label="거래 방향" onchange="OfficeFiles.draw()"><option value="">매입·매출 전체</option><option>매입</option><option>매출</option><option>미확인</option></select><select aria-label="검토 상태" id="mailState" onchange="OfficeFiles.draw()"><option value="">전체</option><option value="pending">검토 대기</option><option value="checked">검토 완료</option><option value="ignored">제외</option></select>':'')+'<button class="btn btn-secondary" onclick="OfficeFiles.reload()">새로고침</button></div><p role="status"></p><div id="libraryList"></div></section>';
     },
@@ -79,8 +79,8 @@ var OfficeFiles={
         list.textContent=rows.length+'건'+(mail?' · 전체 검토 대기 '+box.rows.filter(x=>x.status==='pending').length+'건':'');
         if(mail)MailLedger.draw(list,rows);
         rows.forEach(x=>{
-            var item=document.createElement('div');item.className='bo-row file-entry';
-            var label=document.createElement('span');label.textContent=[x.date,x.category,x.vendor,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
+            var item=document.createElement('div');item.className='bo-row file-entry';item.dataset.record=x.id;
+            var label=document.createElement('span');label.textContent=[x.date,x.category,x.forecastSite,x.account,x.vendor,x.sender,x.name,Math.ceil(x.size/1024)+' KB'].filter(Boolean).join(' · ');item.appendChild(label);
             function btn(title,fn){
                 var b=document.createElement('button');b.textContent=title;b.className='btn btn-secondary btn-sm';
                 b.onclick=async function(){if(!OfficeFiles.valid(box))return;b.disabled=true;try{await fn();}catch(e){alert('처리 실패 · 파일과 회사 권한을 확인하세요.');}finally{b.disabled=false;}};

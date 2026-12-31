@@ -50,6 +50,7 @@ var MailLedger={
                 const now=new Date().toISOString(),r={id,mailLinked:true,siteId:d.siteId,siteName:d.siteName,
                     createdAt:now,updatedAt:now,updatedBy:App.currentUser.uid||'admin',memo:'메일 증빙 검토 반영',
                     taxDate:d.date,vatMode:d.mode,vatAmount:d.mode==='tax'?m.tax:null};
+                if(sale&&m.account)r.account=m.account;
                 if(sale)Object.assign(r,{contractId:d.contractId,primeContractor:d.vendor,round:Store.nextBillingRound(d.contractId),progressRate:0,
                     billDate:d.date,expectedDate:d.due,billAmount:m.total,paidAmount:0,status:'청구완료'});
                 else Object.assign(r,{vendor:d.vendor,date:d.date,dueDate:d.due,category:d.category,expenseClass:'일반 지출',
@@ -85,13 +86,17 @@ var MailLedger={
             const site=field(sale?'계약 · 현장':'비용 귀속',[['','선택'],...(sale?cts.map(c=>[c.id,[c.title,c.siteName,c.client].filter(Boolean).join(' · ')]):[['hq','본사'],...sites.map(s=>[s.id,s.name])])]);
             if(!sale){
                 const hint=typeof PurchaseFlow==='undefined'?{}:PurchaseFlow.suggest({date:x.date,vendor:x.vendor},Store.getCosts());
-                const siteName=x.forecastSite||hint.site;
+                const siteName=typeof AccountingDesk==='undefined'?x.forecastSite||hint.site:AccountingDesk.site(x,false);
                 site.value=siteName==='본사'?'hq':sites.find(s=>s.name===siteName)?.id||'';
                 if(TradeBook.dateOK(x.forecastDue))due.value=x.forecastDue;
                 else if(x.forecastDue!=='paid'&&hint.due)due.value=hint.due;
             }
-            site.onchange=()=>{if(sale)vendor.value=cts.find(c=>c.id===site.value)?.client||''};
-            const category=sale?null:field('원가 항목',Store.COST_CATEGORIES.map(k=>[k,k]),'기타');
+            if(sale&&typeof AccountingDesk!=='undefined'){
+                const name=AccountingDesk.site(x,true),options=cts.filter(c=>c.siteName===name&&name&&PurchaseFlow.norm(c.client)===PurchaseFlow.norm(x.vendor));
+                if(options.length===1)site.value=options[0].id;
+            }
+            site.onchange=()=>{if(sale&&!vendor.value)vendor.value=cts.find(c=>c.id===site.value)?.client||''};
+            const category=sale?null:field('원가 항목',Store.COST_CATEGORIES.map(k=>[k,k]),typeof AccountingDesk==='undefined'?'기타':AccountingDesk.account(x,false));
             const title=sale?null:field('비용명','text',x.category);
             const mode=field('부가세 처리',[['','선택'],['tax',sale?'과세 매출':'공제 확인한 매입'],['zero','세액 없음'],...(!sale?[['blocked','불공제']]:[])]);
             prior.onchange=()=>{for(const l of [...area.children].slice(2))l.style.display=prior.value?'none':'block'};

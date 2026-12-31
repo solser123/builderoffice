@@ -134,7 +134,7 @@ var Ledger = {
 #ledger .warn{background:#fff2d9;color:#80490c}
 #ledger summary{cursor:pointer;font-weight:bold}
 #ledger .cards>div{flex:1;min-width:180px}
-</style><div class="box top flex"><div><strong>중앙 경리　/　미지급금 대장</strong>내 PC에서만 계산합니다. 새로고침하기 전에 계획 파일을 저장하세요.</div>
+</style><div class="box top flex"><div><strong>미지급금 대장</strong>내 PC에서만 계산합니다. 새로고침하기 전에 계획 파일을 저장하세요.</div>
 <label>대장 열기 <input type="file" accept=".xlsx" onchange="Ledger.load(this)"></label></div>`;
         if(!this.data)return head+'<div class="box">월별 고정지출과 국세청 매입 및 송금현황이 있는 엑셀 파일을 선택하세요. 아래 가상 자금 계획과 별도로 계산합니다.</div>';
         var rows=this.data.list, fixed=this.data.recurring, plan=this.plan, m=this.month;

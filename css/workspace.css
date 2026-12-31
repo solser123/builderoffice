@@ -112,7 +112,7 @@ body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:bloc
 /* 기존 자금 카드와 업로드 영역을 매입 화면에서도 사용 */
 #tradePanel [hidden],#tradePanel:not(.buy-simple) .buy-file,#tradePanel:not(.buy-simple) #buyEdits,
 #tradePanel.buy-simple>.bo-drop>.bo-row,#tradePanel.buy-simple>small{display:none!important}
-#tradePanel .buy-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}
+#tradePanel .buy-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
 #tradePanel .buy-cards .cf-card{min-width:0;text-align:left;font-family:inherit}
 #tradePanel .buy-cards .cf-value{overflow-wrap:anywhere}
 #tradePanel #buyForecast>.bo-row{margin-bottom:12px}
@@ -140,3 +140,10 @@ body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:bloc
 #tradePanel.buy-simple .bo-drop h3{margin:0}
 .cost-status summary{cursor:pointer}
 .cost-status .stat-value{font-size:clamp(14px,1.3vw,22px);overflow-wrap:anywhere;white-space:normal}
+
+.desk-section>summary,#siteJournal summary{cursor:pointer;font-weight:700;padding:12px 0;color:var(--accent-primary)}
+#siteJournal details{border-top:1px solid var(--border-color,#dde5ef)}
+#siteJournal table{width:100%;white-space:nowrap;text-align:left;font-size:13px}
+#siteJournal td{padding:9px;border-bottom:1px solid #dde5ef}
+#siteJournal tr:first-child{font-weight:700}
+.desk-section{scroll-margin-top:90px}

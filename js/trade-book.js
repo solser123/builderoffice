@@ -77,7 +77,7 @@ var TradeBook = {
         var latest=Math.max(2027,new Date().getFullYear()+1);
         var years=Array.from({length:latest-2025},(_,i)=>2026+i);
         var html='<section class="bo-sheet"><h2>매입·매출 자동 집계</h2><div class="bo-row"><label>연도 변경 시 임시 입력 초기화<select onchange="TradeBook.selectYear(this.value)">'+years.map(v=>'<option '+(v===y?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
-            '<label>매입 기준<select onchange="TradeBook.source(this.value===\'file\')"><option>승인 비용</option><option value="file" '+(use?'selected':'')+(!data?.taxRows?' disabled':'')+'>중앙 경리 엑셀로 대체</option></select></label><a href="#billings">기성 매출</a><a href="#costs">비용 관리</a><a href="#cash">매입 대장 열기</a></div>'+
+            '<label>매입 기준<select onchange="TradeBook.source(this.value===\'file\')"><option>승인 비용</option><option value="file" '+(use?'selected':'')+(!data?.taxRows?' disabled':'')+'>미지급금 엑셀로 대체</option></select></label><a href="#billings">기성 매출</a><a href="#costs">비용 관리</a><a href="#cash">매입 대장 열기</a></div>'+
             (use?'<p>대장만 집계합니다. 대장에 없는 비용은 포함되지 않습니다. 증빙이 불분명하거나 불공제 거래가 있으면 체크하지 마세요.</p><label style="display:block"><input type="checkbox" '+(this.confirmed?'checked':'')+' onchange="TradeBook.confirmed=this.checked;App.refreshPage()"> 대장의 세액 있는 매입 전부가 공제 대상임을 확인했습니다.</label>':
             '청구한 기성과 승인 비용을 증빙일 기준으로 모읍니다. 증빙일이 없으면 청구일·비용일을 씁니다. 입금·지급 여부에 따라 중복 집계하지 않습니다.')+
             '<output>매출 총액 '+money(book.sales)+'　매입·비용 총액 '+money(book.costs)+'　거래 차액(세액 조정 후) '+(book.net===null?'미확정':money(book.net))+'</output>'+

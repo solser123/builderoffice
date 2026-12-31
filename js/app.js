@@ -13,7 +13,7 @@ var App = {
         dashboard: { title: '대시보드', icon: '📊', module: function () { return Dashboard; } },
         sites: { title: '현장 관리', icon: '🏗️', module: function () { return Sites; } },
         workinput: { title: '일일 입력', icon: '📝', module: function () { return WorkInput; } },
-        costs: { title: '매입·비용', icon: '💰', module: function () { return Costs; } },
+        costs: { title: '경리·자금', icon: '💰', module: function () { return Costs; } },
         personnel: { title: '인원 관리', icon: '👷', module: function () { return Personnel; } },
         materials: { title: '자재 관리', icon: '📦', module: function () { return Materials; } },
         safety: { title: '안전 관리', icon: '🦺', module: function () { return Safety; } },
@@ -27,7 +27,7 @@ var App = {
         contracts: { title: '계약 관리', icon: '📑', module: function () { return Contracts; } },
         billings: { title: '기성 관리', icon: '💵', module: function () { return Billings; } },
         tax: { title: '세금과 보험료', module: function () { return TaxPlan; }, adminOnly: true },
-        cash: { title: '중앙 경리', icon: '📊', module: function () { return CashDemo; }, adminOnly: true },
+        cash: { title: '지급 계획', icon: '📊', module: function () { return CashDemo; }, adminOnly: true },
         team: { title: '팀 관리', icon: '🎟️', module: function () { return Team; }, adminOnly: true }
     },
 
@@ -177,6 +177,9 @@ var App = {
             if (this.pages[hash].adminOnly && !this.isAdminUser()) {
                 this.currentPage = 'dashboard';
             } else {
+                if(['inbox','cash','tax'].includes(hash)){
+                    AccountingDesk.jump=hash;history.replaceState(null,'','#costs');hash='costs';
+                }
                 this.currentPage = hash;
             }
         } else {
@@ -205,7 +208,7 @@ var App = {
         if (this.currentPage !== 'sites' && typeof Sites !== 'undefined') Sites.detailId = null;
 
         var page = this.pages[this.currentPage];
-        var mod = page.module();
+        var mod = this.currentPage==='costs'&&this.isAdminUser()?AccountingDesk:page.module();
         var content = document.getElementById('pageContent');
         if(['dashboard','costs','inbox'].includes(this.currentPage))PurchaseFlow.connect();
         var oldScan=document.getElementById('tradePanel');
@@ -219,7 +222,11 @@ var App = {
             scan.before(tools);tools.append(scan);
         }
         if((mod===Ops&&!Ops.state||mod===Dashboard&&App.isAdminUser()&&Ops.user!==this.currentUser)&&!Ops.busy)Ops.load();
-        if(mod===OfficeFiles)OfficeFiles.reload();
+        if(mod===OfficeFiles||mod===AccountingDesk)OfficeFiles.reload();
+        if(mod===AccountingDesk&&AccountingDesk.jump){
+            const part=document.getElementById('desk-'+AccountingDesk.jump);AccountingDesk.jump='';
+            part.open=true;part.scrollIntoView();return;
+        }
         window.scrollTo(0, 0);
     },
 

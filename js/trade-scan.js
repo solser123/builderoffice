@@ -123,7 +123,7 @@ var TradeScan={
                                 Object.assign(row,{proof:true,preview:raw,method:note?'OCR':/\.xls/i.test(file.name)?'표':'문자'},proof||DirectProof.parse(raw,file.name,row));
                                 if(row.kind==='기타')row.kind='기타 증빙';
                             }else if(note)row.type='검토';
-                            if(['costs','inbox'].includes(App.currentPage))PurchaseFlow.prepare(row,raw,Store.getToday());
+                            if(['costs','inbox'].includes(App.currentPage))PurchaseFlow.prepare(Object.assign(row,{file:file.name}),raw,Store.getToday());
                             batch.push({...row,page,file:file.name,note,sourceFile:file});
                             status.textContent=file.name+' · '+page+' 확인 중…';
                         },ocr,()=>this.panel===box);
@@ -142,7 +142,7 @@ var TradeScan={
                 }
                 if(App.currentPage==='costs'&&files.length&&box.rowsData.length){
                     const recent=box.rowsData.at(-1);
-                    if(recent?.proof&&recent.type==='지출'&&TradeBook.dateOK(recent.date))PurchaseFlow.month=recent.date.slice(0,7);
+                    if(recent?.proof&&['청구','지출'].includes(recent.type)&&TradeBook.dateOK(recent.date))PurchaseFlow.month=recent.date.slice(0,7);
                 }
                 status.textContent=box.rowsData.length+'건 확인　'+issues.join(' / ');
                 this.draw(box);

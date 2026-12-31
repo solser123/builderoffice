@@ -1,7 +1,7 @@
 var Workspace = {
     groups:[
         ['홈','dashboard'],['현장관리','sites','workinput','materials','estimates','contracts','billings'],
-        ['제작·납품','operations'],['경리·자금','costs','inbox','cash','tax'],
+        ['제작·납품','operations'],['경리·자금','costs'],
         ['직원관리','personnel','team'],['문서·안전','documents','templates','safety','approvals']
     ],
     draw:function(){
