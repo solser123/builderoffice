@@ -38,10 +38,11 @@ var OwnerCash={
             return v===undefined?a[k]:v;
         }
         const register=typeof PaymentRegister==='undefined'?[]:PaymentRegister.month(month);
-        for(const item of register){
+        for(const original of register){
+            const item={...original,amount:PaymentRegister.left(original)};
             if(item.status==='지급 완료')continue;
             const title=item.kind+' · '+item.name;
-            if(item.status!=='미지급'||plan){
+            if(!['미지급','일부 지급'].includes(item.status)||plan){
                 review.push([title,'미배정',item.amount,plan?'지급 계획 대조':'지급 확인 대기']);continue;
             }
             if(item.kind==='급여'){

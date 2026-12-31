@@ -147,3 +147,26 @@ body:has(#expensePrint),#expensePrint,#expensePrint .expense-scroll{display:bloc
 #siteJournal td{padding:9px;border-bottom:1px solid #dde5ef}
 #siteJournal tr:first-child{font-weight:700}
 .desk-section{scroll-margin-top:90px}
+
+.pay-summary,.pay-line{display:grid;gap:12px;align-items:center;grid-template-columns:repeat(4,minmax(0,1fr));font-size:13px;margin:12px 0}
+.pay-summary div{background:#f2f7ff;border-radius:10px;padding:12px}
+.pay-summary strong,.pay-line small,.pay-line b{display:block;overflow-wrap:anywhere}
+.pay-summary strong{font-size:18px;margin-top:6px;color:#245fc0}
+.pay-summary div:nth-child(2) strong,.pay-line>div:nth-child(3) b{color:#008569}
+.pay-summary div:nth-child(3) strong,.pay-line>div:nth-child(4) b{color:#b54b00}
+.pay-line{grid-template-columns:1.3fr repeat(3,1fr) 190px;border-top:1px solid #dde5ef;padding-top:12px}
+.pay-line[hidden]{display:none}
+.pay-line>div:last-child{display:flex;align-items:center;justify-content:space-between}
+.pay-line label{display:flex;align-items:center;cursor:pointer;gap:5px}
+.pay-line input[type=checkbox]{width:20px;height:20px}
+.pay-sheet summary{padding:12px 0;font-weight:bold;cursor:pointer;color:#245fc0}
+#payDialog{margin:auto;width:min(470px,94vw);max-height:90vh;overflow:auto;color:inherit}
+#payDialog::backdrop{background:#10224466}
+#payDialog label,#payDialog form{display:block;margin:14px 0}
+#payDialog p{margin:14px 0;overflow-wrap:anywhere}
+@media(max-width:840px){
+.pay-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pay-summary strong{font-size:15px}
+.pay-line{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pay-line>div:first-child,.pay-line>div:last-child{grid-column:1/-1}
+}
