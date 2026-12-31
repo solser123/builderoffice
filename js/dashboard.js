@@ -244,7 +244,7 @@ var Dashboard = {
             card('📅 이번 달 현금', (cf.netThisMonth >= 0 ? '+' : '') + f(cf.netThisMonth), netColor,
                 '입금 ' + f(cf.inThisMonth) + ' · 지급 ' + f(cf.outThisMonth)) +
             '</div>' +
-            Receipts.render() + ExpenseSheet.render() + forecast + AccountingDesk.home(OwnerCash.month) + VendorReport.view() + '<details><summary>공사·제작 상세 보기</summary>'+Ops.home()+'</details>' +
+            Receipts.render() + ExpenseSheet.render() + forecast + PaymentRegister.html(OwnerCash.month,true) + AccountingDesk.home(OwnerCash.month) + VendorReport.view() + '<details><summary>공사·제작 상세 보기</summary>'+Ops.home()+'</details>' +
             '<div class="cf-cards cf-cards-sub">' +
             card('계약 총액', f(cf.contractAmount), 'var(--text-primary)', cf.siteCount + '개 현장') +
             card('기성 청구 누계', f(cf.billed), 'var(--text-primary)', '입금 ' + f(cf.received)) +

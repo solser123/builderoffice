@@ -141,7 +141,7 @@ var App = {
     },
 
     renderLogin: function () {
-        PurchaseFlow.reset(); VendorReport.reset(); Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
+        PaymentRegister.reset(); PurchaseFlow.reset(); VendorReport.reset(); Ops.reset(); TradeScan.panel=null; document.getElementById("tradePanel")?.remove();document.getElementById("ops")?.remove(); Receipts.reset(); OwnerCash.reset(); TaxPlan.reset(); TimeSheet.reset();
         document.getElementById("qrPrivate")?.replaceChildren();
         if (typeof Photos !== "undefined") Photos._widgets = {};
         if (typeof Ledger !== "undefined") Ledger.clear();
@@ -172,6 +172,11 @@ var App = {
         this._applyRoleVisibility();
 
         var hash = window.location.hash.replace('#', '') || 'dashboard';
+        const registerMonth=/^costs\/(20\d{2}-(?:0[1-9]|1[0-2]))$/.exec(hash);
+        if(registerMonth&&this.isAdminUser()){
+            PurchaseFlow.connect();PurchaseFlow.month=registerMonth[1];hash='costs';
+            history.replaceState(null,'','#costs');
+        }
         if (this.pages[hash]) {
             // 권한이 없는 페이지는 대시보드로 돌린다
             if (this.pages[hash].adminOnly && !this.isAdminUser()) {
@@ -210,7 +215,7 @@ var App = {
         var page = this.pages[this.currentPage];
         var mod = this.currentPage==='costs'&&this.isAdminUser()?AccountingDesk:page.module();
         var content = document.getElementById('pageContent');
-        if(['dashboard','costs','inbox'].includes(this.currentPage))PurchaseFlow.connect();
+        if(['dashboard','costs','inbox'].includes(this.currentPage)){PurchaseFlow.connect();PaymentRegister.connect()}
         var oldScan=document.getElementById('tradePanel');
         content.innerHTML = Workspace.draw() + mod.render();
         TradeScan.mount(content,oldScan);

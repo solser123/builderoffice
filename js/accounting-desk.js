@@ -31,7 +31,7 @@ var AccountingDesk={
     },
     render(){
         const part=(id,title,html)=>'<details class="bo-sheet desk-section" id="desk-'+id+'" '+(document.getElementById('desk-'+id)?.open?'open':'')+'><summary>'+title+'</summary>'+html+'</details>';
-        return '<section id="siteJournal" class="bo-sheet"></section>'+
+        return '<div id="paymentsRegister"></div><section id="siteJournal" class="bo-sheet"></section>'+
             part('inbox','증빙 검토 · 장부 반영',OfficeFiles.render())+
             part('expenses','비용 승인 · 지급 처리',Costs.render())+
             part('cash','지급 계획 · 미지급금 대장',Ledger.render())+
@@ -64,6 +64,7 @@ var AccountingDesk={
         return sale?[contra,base]:[base,contra];
     },
     draw(d,m){
+        PaymentRegister.draw(m);
         const root=document.getElementById('siteJournal');if(!root)return;
         const opened=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.site));
         root.innerHTML='<h2>현장별 매입·매출 분개</h2><p></p>';

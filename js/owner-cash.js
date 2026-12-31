@@ -31,14 +31,31 @@ var OwnerCash={
             if(!TradeBook.dateOK(c.dueDate)){undated++;return;}
             if(!plan&&c.dueDate.startsWith(month)){scheduled+=Number(c.amount)||0;rows.push({date:c.dueDate,vendor:c.vendor,kind:c.expenseClass,site:c.siteName||'본사',label:c.name,text:c.dueDate+' '+(c.name||'비용'),amount:Number(c.amount)||0});}
         });
-        const estimates=!plan&&typeof PurchaseFlow!=='undefined'?PurchaseFlow.cash(month):[];
-        for(const line of estimates){rows.push(line);scheduled+=line.amount}
         var excel=Ledger.data&&TradeBook.ledger===Ledger.data?Ledger.data.taxRows:null;
         var a=TradeBook.build(y,bills,costs,excel,TradeBook.confirmed).auto;
         function tax(i){
             var k=m+'_'+i,v=y===TradeBook.year?TaxPlan.values[k]:undefined;
             return v===undefined?a[k]:v;
         }
+        const register=typeof PaymentRegister==='undefined'?[]:PaymentRegister.month(month);
+        for(const item of register){
+            if(item.status==='지급 완료')continue;
+            const title=item.kind+' · '+item.name;
+            if(item.status!=='미지급'||plan){
+                review.push([title,'미배정',item.amount,plan?'지급 계획 대조':'지급 확인 대기']);continue;
+            }
+            if(item.kind==='급여'){
+                if(tax(3)!=null||payroll.some(p=>p.name===item.name)){
+                    review.push([title,'미배정',item.amount,'급여 중복 확인']);continue;
+                }
+                payroll.push({name:item.name,amount:item.amount,note:'지출대장 미지급',parts:[]});
+                pay+=item.amount;continue;
+            }
+            rows.push({date:item.date,vendor:item.name,kind:item.kind,site:'미배정',label:item.kind==='대출'?'대출 원리금 미분리':title,text:title,amount:item.amount});
+            scheduled+=item.amount;
+        }
+        const estimates=!plan&&typeof PurchaseFlow!=='undefined'?PurchaseFlow.cash(month):[];
+        for(const line of estimates){rows.push(line);scheduled+=line.amount}
         var values=[plan?.start??null,plan?plan.income:null,plan?plan.out:scheduled,tax(3)??(pay||null),0,0,tax(6)];
         var gaps=[];
         [0,1,2,4,5].forEach(i=>{
